@@ -273,7 +273,7 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
     }
   });
 
-  it('creates/restores snapshots and cleanly ends session', async () => {
+  it('creates/restores snapshots, extends session, lists filtered sessions, and cleanly ends/deletes session', async () => {
     const snapRes = await request(baseUrl)
       .post(`/api/sessions/${createdSessionId}/snapshots`)
       .set('Authorization', `Bearer ${mentorToken}`)
@@ -283,6 +283,7 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
         code: 'console.log("checkpoint");',
       });
     expect(snapRes.status).toBe(201);
+    const snapshotId = snapRes.body.snapshot.id;
 
     const listSnaps = await request(baseUrl)
       .get(`/api/sessions/${createdSessionId}/snapshots`)
@@ -290,10 +291,35 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
     expect(listSnaps.status).toBe(200);
     expect(listSnaps.body.snapshots.length).toBeGreaterThanOrEqual(2);
 
+    const restoreRes = await request(baseUrl)
+      .post(`/api/sessions/${createdSessionId}/snapshots/${snapshotId}/restore`)
+      .set('Authorization', `Bearer ${mentorToken}`);
+    expect(restoreRes.status).toBe(200);
+    expect(restoreRes.body.code).toBe('console.log("checkpoint");');
+
+    const extendRes = await request(baseUrl)
+      .post(`/api/sessions/${createdSessionId}/extend`)
+      .set('Authorization', `Bearer ${mentorToken}`)
+      .send({ minutes: 15 });
+    expect(extendRes.status).toBe(200);
+    expect(extendRes.body.session.durationMinutes).toBe(60);
+
+    const listActive = await request(baseUrl)
+      .get('/api/sessions?status=ACTIVE')
+      .set('Authorization', `Bearer ${mentorToken}`);
+    expect(listActive.status).toBe(200);
+    expect(listActive.body.sessions.some((s: { id: string }) => s.id === createdSessionId)).toBe(true);
+
     const endRes = await request(baseUrl)
       .post(`/api/sessions/${createdSessionId}/end`)
       .set('Authorization', `Bearer ${mentorToken}`);
     expect(endRes.status).toBe(200);
     expect(endRes.body.session.status).toBe('ENDED');
+
+    const delRes = await request(baseUrl)
+      .delete(`/api/sessions/${createdSessionId}`)
+      .set('Authorization', `Bearer ${mentorToken}`);
+    expect(delRes.status).toBe(200);
+    createdSessionId = '';
   });
 });

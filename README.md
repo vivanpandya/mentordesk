@@ -70,24 +70,23 @@ mentordesk/
 
 ### 1. Start PostgreSQL
 
-If using Docker:
+If using Docker (recommended):
 
 ```bash
 docker compose up -d
 ```
 
-Or use a local PostgreSQL database matching `backend/.env`:
+Or ensure a local PostgreSQL 15+ database is running matching `backend/.env`.
 
-```env
-DATABASE_URL="postgresql://mentordesk:mentordesk_dev_password@localhost:5432/mentordesk?schema=public"
-```
-
-### 2. Install Dependencies & Initialize Database
+### 2. Install Dependencies, Create Env Files & Initialize Database
 
 ```bash
 npm run install:all
+npm run env:init
 npm run db:setup
 ```
+
+(`npm run env:init` copies `backend/.env.example` → `backend/.env` and `frontend/.env.example` → `frontend/.env.local` if they do not exist yet.)
 
 ### 3. Start Both Servers Locally
 
