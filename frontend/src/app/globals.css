@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: #f8f9fa;
+  --surface-card: #ffffff;
+  --surface-muted: #f1f5f9;
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --border-subtle: #e2e8f0;
+  --accent-teal: #0d9488;
+  --accent-teal-hover: #0f766e;
+  --accent-cobalt: #1d4ed8;
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+}
+
+html,
+body {
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
+}
+
+/* Monaco Remote Peer Cursor & Selection Styles */
+.remote-cursor-line-mentor {
+  background-color: rgba(59, 130, 246, 0.14);
+}
+
+.remote-cursor-line-student {
+  background-color: rgba(20, 184, 166, 0.14);
+}
+
+.remote-cursor-caret-mentor {
+  border-left: 2px solid #3b82f6;
+}
+
+.remote-cursor-caret-student {
+  border-left: 2px solid #14b8a6;
+}
+
+/* Subtle custom scrollbars for studio panels */
+.studio-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.studio-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

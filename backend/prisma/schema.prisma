@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  MENTOR
+  STUDENT
+}
+
+enum SessionStatus {
+  SCHEDULED
+  ACTIVE
+  ENDED
+  EXPIRED
+}
+
+enum MessageType {
+  TEXT
+  CODE_SNIPPET
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  profile         Profile?
+  mentorSessions  Session[]      @relation("MentorSessions")
+  studentSessions Session[]      @relation("StudentSessions")
+  messages        Message[]
+  codeSnapshots   CodeSnapshot[]
+
+  @@map("users")
+}
+
+model Profile {
+  id        String   @id @default(uuid())
+  userId    String   @unique @map("user_id")
+  fullName  String   @map("full_name")
+  headline  String   @default("")
+  bio       String   @default("")
+  skills    String[] @default([])
+  timezone  String   @default("UTC")
+  githubUrl String   @default("") @map("github_url")
+  avatarUrl String?  @map("avatar_url")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profiles")
+}
+
+model Session {
+  id              String        @id @default(uuid())
+  inviteCode      String        @unique @map("invite_code")
+  title           String
+  topic           String        @default("")
+  mentorId        String        @map("mentor_id")
+  studentId       String?       @map("student_id")
+  status          SessionStatus @default(SCHEDULED)
+  language        String        @default("typescript")
+  currentCode     String        @default("") @map("current_code")
+  durationMinutes Int           @default(60) @map("duration_minutes")
+  scheduledAt     DateTime?     @map("scheduled_at")
+  startedAt       DateTime?     @map("started_at")
+  expiresAt       DateTime?     @map("expires_at")
+  endedAt         DateTime?     @map("ended_at")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  mentor        User           @relation("MentorSessions", fields: [mentorId], references: [id], onDelete: Cascade)
+  student       User?          @relation("StudentSessions", fields: [studentId], references: [id], onDelete: SetNull)
+  messages      Message[]
+  codeSnapshots CodeSnapshot[]
+
+  @@index([mentorId])
+  @@index([studentId])
+  @@index([status])
+  @@map("sessions")
+}
+
+model Message {
+  id        String      @id @default(uuid())
+  sessionId String      @map("session_id")
+  senderId  String?     @map("sender_id")
+  type      MessageType @default(TEXT)
+  content   String
+  language  String?
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sender  User?   @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([sessionId, createdAt])
+  @@map("messages")
+}
+
+model CodeSnapshot {
+  id        String   @id @default(uuid())
+  sessionId String   @map("session_id")
+  authorId  String   @map("author_id")
+  label     String
+  language  String
+  code      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  session Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("code_snapshots")
+}

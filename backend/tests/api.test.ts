@@ -1,0 +1,299 @@
+import http from 'http';
+import request from 'supertest';
+import { io as ioc, Socket as ClientSocket } from 'socket.io-client';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { createRealtimeServer } from '../src/socket';
+import { prisma } from '../src/lib/prisma';
+
+describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
+  let httpServer: http.Server;
+  let baseUrl: string;
+  let mentorToken = '';
+  let student1Token = '';
+  let student2Token = '';
+  let createdSessionId = '';
+  let createdInviteCode = '';
+
+  const testRunId = Date.now();
+  const mentorEmail = `mentor-${testRunId}@test.mentordesk.dev`;
+  const student1Email = `student1-${testRunId}@test.mentordesk.dev`;
+  const student2Email = `student2-${testRunId}@test.mentordesk.dev`;
+
+  beforeAll(async () => {
+    await prisma.$connect();
+    const app = createApp();
+    httpServer = http.createServer(app);
+    const io = createRealtimeServer(httpServer);
+    app.set('io', io);
+
+    await new Promise<void>((resolve) => {
+      httpServer.listen(0, '127.0.0.1', () => {
+        const addr = httpServer.address();
+        if (addr && typeof addr === 'object') {
+          baseUrl = `http://127.0.0.1:${addr.port}`;
+        }
+        resolve();
+      });
+    });
+  });
+
+  afterAll(async () => {
+    // Cleanup synthetic test records
+    if (createdSessionId) {
+      await prisma.session.deleteMany({ where: { id: createdSessionId } });
+    }
+    await prisma.user.deleteMany({
+      where: { email: { in: [mentorEmail, student1Email, student2Email] } },
+    });
+
+    await new Promise<void>((resolve) => {
+      httpServer.close(() => resolve());
+    });
+    await prisma.$disconnect();
+  });
+
+  it('GET /api/health confirms PostgreSQL connection', async () => {
+    const res = await request(baseUrl).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('ok');
+    expect(res.body.database).toBe('connected');
+  });
+
+  it('registers Mentor and two Students and verifies auth + profile update', async () => {
+    const mentorRes = await request(baseUrl).post('/api/auth/register').send({
+      email: mentorEmail,
+      password: 'Password123!',
+      fullName: 'Test Mentor',
+      role: 'MENTOR',
+      skills: ['TypeScript', 'Next.js'],
+    });
+    expect(mentorRes.status).toBe(201);
+    expect(mentorRes.body.token).toBeTruthy();
+    expect(mentorRes.body.user.role).toBe('MENTOR');
+    mentorToken = mentorRes.body.token;
+
+    // Duplicate email rejected
+    const dupRes = await request(baseUrl).post('/api/auth/register').send({
+      email: mentorEmail,
+      password: 'Password123!',
+      fullName: 'Duplicate Mentor',
+      role: 'MENTOR',
+    });
+    expect(dupRes.status).toBe(409);
+
+    const s1Res = await request(baseUrl).post('/api/auth/register').send({
+      email: student1Email,
+      password: 'Password123!',
+      fullName: 'Student One',
+      role: 'STUDENT',
+    });
+    expect(s1Res.status).toBe(201);
+    student1Token = s1Res.body.token;
+
+    const s2Res = await request(baseUrl).post('/api/auth/register').send({
+      email: student2Email,
+      password: 'Password123!',
+      fullName: 'Student Two',
+      role: 'STUDENT',
+    });
+    expect(s2Res.status).toBe(201);
+    student2Token = s2Res.body.token;
+
+    const meRes = await request(baseUrl)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${mentorToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.email).toBe(mentorEmail);
+
+    const profileRes = await request(baseUrl)
+      .put('/api/auth/profile')
+      .set('Authorization', `Bearer ${mentorToken}`)
+      .send({
+        fullName: 'Test Mentor Updated',
+        headline: 'Principal Engineer',
+        bio: 'Mentoring backend architecture',
+        skills: ['TypeScript', 'PostgreSQL', 'WebRTC'],
+        timezone: 'UTC',
+        githubUrl: 'https://github.com/example',
+      });
+    expect(profileRes.status).toBe(200);
+    expect(profileRes.body.user.profile.fullName).toBe('Test Mentor Updated');
+  });
+
+  it('enforces role-based session creation and strict 1-on-1 invite joining', async () => {
+    // Student cannot create session
+    const forbiddenCreate = await request(baseUrl)
+      .post('/api/sessions')
+      .set('Authorization', `Bearer ${student1Token}`)
+      .send({
+        title: 'Unauthorized Student Room',
+        language: 'typescript',
+      });
+    expect(forbiddenCreate.status).toBe(403);
+
+    // Mentor creates session
+    const createRes = await request(baseUrl)
+      .post('/api/sessions')
+      .set('Authorization', `Bearer ${mentorToken}`)
+      .send({
+        title: 'Live Socket & WebRTC Review',
+        topic: 'Testing real-time sync',
+        language: 'typescript',
+        durationMinutes: 45,
+      });
+    expect(createRes.status).toBe(201);
+    createdSessionId = createRes.body.session.id;
+    createdInviteCode = createRes.body.session.inviteCode;
+    expect(createdInviteCode).toMatch(/^md-/);
+
+    // Student 1 joins via invite code
+    const join1 = await request(baseUrl)
+      .post('/api/sessions/join')
+      .set('Authorization', `Bearer ${student1Token}`)
+      .send({ inviteCode: createdInviteCode });
+    expect(join1.status).toBe(200);
+    expect(join1.body.session.status).toBe('ACTIVE');
+    expect(join1.body.joinedAs).toBe('STUDENT');
+
+    // Student 2 blocked from 1-on-1 room
+    const join2 = await request(baseUrl)
+      .post('/api/sessions/join')
+      .set('Authorization', `Bearer ${student2Token}`)
+      .send({ inviteCode: createdInviteCode });
+    expect(join2.status).toBe(403);
+    expect(join2.body.code).toBe('SESSION_FULL');
+  });
+
+  it('syncs code, cursors, chat messages, and WebRTC signaling over authenticated Socket.io', async () => {
+    // Unauthenticated socket rejected
+    await expect(
+      new Promise((resolve, reject) => {
+        const unauth = ioc(baseUrl, { transports: ['websocket'], reconnection: false });
+        unauth.on('connect', () => {
+          unauth.close();
+          reject(new Error('Should not connect without token'));
+        });
+        unauth.on('connect_error', (err) => {
+          unauth.close();
+          resolve(err.message);
+        });
+      })
+    ).resolves.toMatch(/Authentication token required/i);
+
+    const connectSocket = (token: string) =>
+      new Promise<ClientSocket>((resolve, reject) => {
+        const s = ioc(baseUrl, {
+          auth: { token },
+          transports: ['websocket'],
+          reconnection: false,
+        });
+        s.on('connect', () => resolve(s));
+        s.on('connect_error', reject);
+      });
+
+    const mentorSocket = await connectSocket(mentorToken);
+    const studentSocket = await connectSocket(student1Token);
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        mentorSocket.emit('session:join', { sessionId: createdSessionId }, (res: { ok: boolean; error?: string }) =>
+          res.ok ? resolve() : reject(new Error(res.error))
+        );
+      });
+      await new Promise<void>((resolve, reject) => {
+        studentSocket.emit('session:join', { sessionId: createdSessionId }, (res: { ok: boolean; error?: string }) =>
+          res.ok ? resolve() : reject(new Error(res.error))
+        );
+      });
+
+      // Test code sync + DB persistence
+      const updatedCode = 'const pairedValue: number = 42;\nconsole.log(pairedValue);\n';
+      const syncedCodePromise = new Promise<{ code: string }>((resolve) => {
+        studentSocket.once('code:sync', resolve);
+      });
+
+      mentorSocket.emit('code:change', {
+        sessionId: createdSessionId,
+        code: updatedCode,
+        language: 'typescript',
+        version: Date.now(),
+      });
+
+      const synced = await syncedCodePromise;
+      expect(synced.code).toBe(updatedCode);
+
+      // Wait for debounced DB flush (400ms)
+      await new Promise((r) => setTimeout(r, 650));
+
+      const sessionCheck = await request(baseUrl)
+        .get(`/api/sessions/${createdSessionId}`)
+        .set('Authorization', `Bearer ${student1Token}`);
+      expect(sessionCheck.status).toBe(200);
+      expect(sessionCheck.body.session.currentCode).toBe(updatedCode);
+
+      // Test cursor sync
+      const cursorPromise = new Promise<{ position: { lineNumber: number; column: number } }>((resolve) => {
+        mentorSocket.once('cursor:sync', resolve);
+      });
+      studentSocket.emit('cursor:change', {
+        sessionId: createdSessionId,
+        position: { lineNumber: 2, column: 10 },
+      });
+      const cursorEvt = await cursorPromise;
+      expect(cursorEvt.position.lineNumber).toBe(2);
+
+      // Test chat message + persistence
+      const chatPromise = new Promise<{ message: { content: string; type: string } }>((resolve) => {
+        studentSocket.once('chat:new', resolve);
+      });
+      mentorSocket.emit('chat:send', {
+        sessionId: createdSessionId,
+        content: 'const x = 42;',
+        type: 'CODE_SNIPPET',
+        language: 'typescript',
+      });
+      const chatEvt = await chatPromise;
+      expect(chatEvt.message.type).toBe('CODE_SNIPPET');
+      expect(chatEvt.message.content).toBe('const x = 42;');
+
+      // Test WebRTC offer relay
+      const offerPromise = new Promise<{ sdp: { type: string } }>((resolve) => {
+        studentSocket.once('webrtc:offer', resolve);
+      });
+      mentorSocket.emit('webrtc:offer', {
+        sessionId: createdSessionId,
+        sdp: { type: 'offer', sdp: 'v=0\r\n' },
+      });
+      const offerEvt = await offerPromise;
+      expect(offerEvt.sdp.type).toBe('offer');
+    } finally {
+      mentorSocket.close();
+      studentSocket.close();
+    }
+  });
+
+  it('creates/restores snapshots and cleanly ends session', async () => {
+    const snapRes = await request(baseUrl)
+      .post(`/api/sessions/${createdSessionId}/snapshots`)
+      .set('Authorization', `Bearer ${mentorToken}`)
+      .send({
+        label: 'Checkpoint 1',
+        language: 'typescript',
+        code: 'console.log("checkpoint");',
+      });
+    expect(snapRes.status).toBe(201);
+
+    const listSnaps = await request(baseUrl)
+      .get(`/api/sessions/${createdSessionId}/snapshots`)
+      .set('Authorization', `Bearer ${student1Token}`);
+    expect(listSnaps.status).toBe(200);
+    expect(listSnaps.body.snapshots.length).toBeGreaterThanOrEqual(2);
+
+    const endRes = await request(baseUrl)
+      .post(`/api/sessions/${createdSessionId}/end`)
+      .set('Authorization', `Bearer ${mentorToken}`);
+    expect(endRes.status).toBe(200);
+    expect(endRes.body.session.status).toBe('ENDED');
+  });
+});

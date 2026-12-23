@@ -1,0 +1,138 @@
+# MentorDesk — 1-on-1 Mentor–Student Real-Time Collaboration Platform
+
+MentorDesk is an end-to-end 1-on-1 technical mentorship platform combining a shared Monaco code editor, real-time cursor synchronization, 1-on-1 WebRTC video/audio calling, session-scoped chat with code snippets, named code snapshots, and role-based access control.
+
+---
+
+## Core Capabilities
+
+- **Role-Based Authentication (`MENTOR` / `STUDENT`)**: JWT + bcrypt authentication, protected routes, profile management, and role-enforced APIs and Socket.io rooms.
+- **Private 1-on-1 Session Lifecycle**: Mentors create time-bound rooms with unique invite codes/links (`/join/[inviteCode]`), start/extend/end sessions, and enforce strict 1-on-1 capacity (one mentor + one enrolled student).
+- **Real-Time Shared Monaco Editor**: Throttled Socket.io code synchronization (`150ms`) using a last-write-wins strategy with timestamp versioning, live peer cursor highlights, multi-language support (`TypeScript`, `JavaScript`, `Python`, `Java`, `C++`, `Go`, `SQL`, `HTML`), and an isolated browser Web Worker sandbox for executing JS/TS code safely.
+- **1-on-1 WebRTC Video & Audio**: Peer-to-peer calling signaled over authenticated Socket.io with polite/impolite negotiation, ICE candidate buffering, mic/camera toggles, reconnect recovery, and graceful audio-only / receive-only fallbacks.
+- **Persistent Session Chat & Code Snapshots**: PostgreSQL-backed messages (`TEXT`, `CODE_SNIPPET`, `SYSTEM`) with timestamps, typing indicators, one-click snippet insertion into the editor, and named checkpoint snapshots with restore support.
+- **Edge-Case Resilience**: Refresh-safe state restoration, automatic disconnect/reconnect presence tracking, and server-side time-bound session expiration transitioning rooms cleanly to read-only review mode.
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | Next.js 16 (App Router, TypeScript), Tailwind CSS v4, `@monaco-editor/react`, Lucide Icons, Sucrase (Web Worker JS/TS Sandbox) |
+| **Backend** | Node.js, Express 4, TypeScript, Socket.io 4, Zod, `bcryptjs`, `jsonwebtoken` |
+| **Realtime & Media** | Socket.io (Editor Sync, Cursors, Chat, Presence) + WebRTC (`RTCPeerConnection` + public STUN) |
+| **Database & ORM** | PostgreSQL 16 + Prisma ORM (`users`, `profiles`, `sessions`, `messages`, `code_snapshots`) |
+| **Testing** | Vitest + Supertest + `socket.io-client` integration suite |
+
+---
+
+## Project Structure
+
+```text
+mentordesk/
+├── backend/                  # Express + Socket.io + Prisma API (deploy on Render / Railway)
+│   ├── prisma/
+│   │   ├── schema.prisma     # PostgreSQL schema
+│   │   └── seed.ts           # Demo users, sessions, messages, snapshots
+│   ├── src/
+│   │   ├── config/env.ts     # Zod-validated environment configuration
+│   │   ├── lib/              # Prisma client, JWT helpers, starter code templates
+│   │   ├── middleware/       # Auth, role guards, error handler
+│   │   ├── routes/           # /api/health, /api/auth/*, /api/sessions/*
+│   │   ├── services/         # Time-bound session expiration worker
+│   │   ├── socket/           # Socket.io JWT auth, room sync, chat, WebRTC signaling
+│   │   ├── app.ts            # Express app factory
+│   │   └── server.ts         # HTTP + Socket.io server entrypoint
+│   └── tests/api.test.ts     # Full REST + Socket.io integration tests
+├── frontend/                 # Next.js App Router frontend (deploy on Vercel)
+│   └── src/
+│       ├── app/              # /, /login, /register, /dashboard, /join/[inviteCode], /session/[id], /profile
+│       ├── components/       # AuthProvider, Navbar, ToastProvider, CreateSessionModal, studio/*
+│       └── lib/              # REST client, Socket.io client, Web Worker JS/TS sandbox
+├── docs/
+│   ├── ARCHITECTURE.md       # System architecture & WebRTC/Socket.io sequence diagrams
+│   ├── ER_DIAGRAM.md         # PostgreSQL entity-relationship diagram
+│   ├── API_REFERENCE.md      # REST endpoints & Socket.io event reference
+│   └── DEPLOYMENT.md         # Manual deployment guide for Vercel + Render + PostgreSQL
+├── docker-compose.yml        # Portable PostgreSQL 16 container
+└── package.json              # Root workspace scripts
+```
+
+---
+
+## Local Setup & Running
+
+### Prerequisites
+
+- Node.js `>= 20` (tested on v22)
+- PostgreSQL `>= 15` (local service or Docker via `docker compose up -d`)
+
+### 1. Start PostgreSQL
+
+If using Docker:
+
+```bash
+docker compose up -d
+```
+
+Or use a local PostgreSQL database matching `backend/.env`:
+
+```env
+DATABASE_URL="postgresql://mentordesk:mentordesk_dev_password@localhost:5432/mentordesk?schema=public"
+```
+
+### 2. Install Dependencies & Initialize Database
+
+```bash
+npm run install:all
+npm run db:setup
+```
+
+### 3. Start Both Servers Locally
+
+```bash
+npm run dev
+```
+
+- **Frontend (Next.js)**: `http://localhost:3000`
+- **Backend (Express + Socket.io)**: `http://localhost:4000`
+- **Health Check**: `http://localhost:4000/api/health`
+
+---
+
+## Demo Accounts (Pre-Seeded)
+
+| Role | Email | Password |
+| --- | --- | --- |
+| **Mentor** | `mentor@mentordesk.dev` | `MentorDesk123!` |
+| **Student** | `student@mentordesk.dev` | `MentorDesk123!` |
+| **Student 2** | `alex@mentordesk.dev` | `MentorDesk123!` |
+
+Pre-seeded rooms:
+- `md-ts-live` — Active TypeScript concurrency session (Mentor + Student enrolled)
+- `md-open-room` — Open room ready for any student to join via `/join/md-open-room`
+- `md-py-algo` — Completed Python session demonstrating read-only archive & snapshots
+
+> **Tip for testing 1-on-1 collaboration on one computer:** Sign in as Mentor in a regular browser window and as Student in an Incognito/Private window (so browser storage stays separate), then open the same session room side-by-side.
+
+---
+
+## Verification & Scripts
+
+```bash
+# Build both backend TypeScript and frontend Next.js production bundles
+npm run build
+
+# Run backend API + Socket.io integration tests and frontend ESLint
+npm test
+```
+
+---
+
+## Documentation
+
+- [System Architecture & Real-Time Flows](./docs/ARCHITECTURE.md)
+- [Database ER Diagram](./docs/ER_DIAGRAM.md)
+- [REST & Socket.io API Reference](./docs/API_REFERENCE.md)
+- [Manual Deployment Guide (Vercel + Render + PostgreSQL)](./docs/DEPLOYMENT.md)

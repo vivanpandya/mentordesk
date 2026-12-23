@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mentordesk-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mentordesk
+      POSTGRES_PASSWORD: mentordesk_dev_password
+      POSTGRES_DB: mentordesk
+    ports:
+      - "5432:5432"
+    volumes:
+      - mentordesk_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mentordesk -d mentordesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mentordesk_pgdata:
