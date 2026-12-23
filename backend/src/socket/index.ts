@@ -1,7 +1,7 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { MessageType, SessionStatus, UserRole } from '@prisma/client';
-import { allowedOrigins } from '../config/env';
+import { isOriginAllowed } from '../lib/cors';
 import { verifyAuthToken } from '../lib/jwt';
 import { prisma } from '../lib/prisma';
 import { expireSessionIfNeeded, sessionInclude } from '../routes/session.routes';
@@ -80,7 +80,7 @@ export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
     addTrailingSlash: false,
     cors: {
       origin: (origin, callback) => {
-        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+        if (isOriginAllowed(origin)) {
           callback(null, true);
           return;
         }

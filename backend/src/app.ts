@@ -3,11 +3,12 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
-import { allowedOrigins, env } from './config/env';
+import { env } from './config/env';
+import { isOriginAllowed } from './lib/cors';
 import healthRoutes from './routes/health.routes';
 import authRoutes from './routes/auth.routes';
 import sessionRoutes from './routes/session.routes';
-import { errorHandler, notFoundHandler } from './middleware/error';
+import { AppError, errorHandler, notFoundHandler } from './middleware/error';
 
 export function createApp() {
   const app = express();
@@ -22,17 +23,14 @@ export function createApp() {
     })
   );
 
-  const normalizedOrigins = allowedOrigins.map((o) => o.replace(/\/+$/, ''));
-
   app.use(
     cors({
       origin: (origin, callback) => {
-        const cleanOrigin = origin?.replace(/\/+$/, '');
-        if (!cleanOrigin || normalizedOrigins.includes(cleanOrigin) || normalizedOrigins.includes('*')) {
+        if (isOriginAllowed(origin)) {
           callback(null, true);
           return;
         }
-        callback(new Error(`CORS blocked origin: ${origin}`));
+        callback(new AppError(`CORS blocked origin: ${origin}`, 403, 'CORS_FORBIDDEN'));
       },
       credentials: true,
     })
