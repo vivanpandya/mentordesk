@@ -41,9 +41,17 @@ postgresql://USER:PASSWORD@HOST:5432/mentordesk?sslmode=require
    - `RATE_LIMIT_WINDOW_MS=900000`
    - `RATE_LIMIT_MAX_AUTH=20`
    - `RATE_LIMIT_MAX_API=120`
-   - **For Forgot Password emails** (set either Resend **or** SMTP):
-     - `RESEND_API_KEY=re_...` and `SMTP_FROM=MentorDesk <no-reply@yourdomain.com>`
-     - **Or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
+   - **For Forgot Password emails** (configure **SMTP** or **Resend**):
+     - **SMTP (e.g. Gmail SMTP or SMTP2GO)**:
+       - `SMTP_HOST` (e.g. `smtp.gmail.com`, or an alternative relay on port `2525`)
+       - `SMTP_PORT` (`587` for STARTTLS, `465` for SSL, or `2525`)
+       - `SMTP_SECURE` (`false` for ports `587`/`2525`, `true` for port `465`)
+       - `SMTP_USER` (your full Gmail address or SMTP username)
+       - `SMTP_PASS` (for Gmail: generate a 16-character Google **App Password** under Google Account → Security → 2-Step Verification → App passwords)
+       - `SMTP_FROM` (e.g. `MentorDesk <your-email@gmail.com>`)
+       - > **Important for Render Free Plan:** Render Free web services block outbound traffic on ports `25`, `465`, and `587` (causing Gmail SMTP to time out with `ETIMEDOUT`). Gmail SMTP on `587`/`465` works locally and on Render Paid (`Starter`+) or Railway/VPS hosts. On a Render Free instance, use an SMTP relay on port `2525` or an HTTPS API (`RESEND_API_KEY`).
+     - **Or Resend HTTPS API (port `443`)**:
+       - `RESEND_API_KEY=re_...` and `SMTP_FROM=MentorDesk <no-reply@yourdomain.com>`
 5. Verify your deployed backend health endpoint:
    `https://your-backend.onrender.com/api/health` → `{"status":"ok","database":"connected"}`
 

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createRealtimeServer } from '../src/socket';
 import { prisma } from '../src/lib/prisma';
+import { resolveSmtpOptions } from '../src/lib/mailer';
 
 describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
   let httpServer: http.Server;
@@ -400,5 +401,36 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
       .post('/api/auth/login')
       .send({ email: mentorEmail, password: 'MentorUpdated123!' });
     expect(mentorNewLogin.status).toBe(200);
+  });
+
+  it('normalizes Gmail App Passwords, auto-enables SSL on port 465, and resolves default Gmail From header', () => {
+    const gmailConfig = resolveSmtpOptions({
+      host: ' smtp.gmail.com ',
+      port: 465,
+      secure: false,
+      user: ' mentor@gmail.com ',
+      pass: 'abcd efgh ijkl mnop',
+      from: 'MentorDesk <no-reply@mentordesk.dev>',
+    });
+
+    expect(gmailConfig.host).toBe('smtp.gmail.com');
+    expect(gmailConfig.port).toBe(465);
+    expect(gmailConfig.secure).toBe(true);
+    expect(gmailConfig.user).toBe('mentor@gmail.com');
+    expect(gmailConfig.pass).toBe('abcdefghijklmnop');
+    expect(gmailConfig.from).toBe('MentorDesk <mentor@gmail.com>');
+
+    const relayConfig = resolveSmtpOptions({
+      host: 'mail.smtp2go.com',
+      port: 2525,
+      secure: false,
+      user: 'relay-user',
+      pass: ' relay-secret ',
+      from: 'MentorDesk <support@example.org>',
+    });
+
+    expect(relayConfig.secure).toBe(false);
+    expect(relayConfig.pass).toBe('relay-secret');
+    expect(relayConfig.from).toBe('MentorDesk <support@example.org>');
   });
 });

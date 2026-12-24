@@ -223,11 +223,28 @@ router.post('/forgot-password', authRateLimiter, async (req: Request, res: Respo
     const resetUrl = `${frontendOrigin}/reset-password?token=${rawToken}`;
 
     if (emailReady) {
-      await sendPasswordResetEmail({
-        to: user.email,
-        fullName: user.profile?.fullName ?? user.email,
-        resetUrl,
-      });
+      try {
+        await sendPasswordResetEmail({
+          to: user.email,
+          fullName: user.profile?.fullName ?? user.email,
+          resetUrl,
+        });
+      } catch (mailErr) {
+        await prisma.passwordResetToken
+          .deleteMany({ where: { userId: user.id, usedAt: null } })
+          .catch(() => {});
+        const code =
+          mailErr && typeof mailErr === 'object' && 'code' in mailErr
+            ? String((mailErr as { code?: unknown }).code)
+            : 'UNKNOWN';
+        const message = mailErr instanceof Error ? mailErr.message : String(mailErr);
+        console.error('[MentorDesk Email Delivery Failed]', { code, message });
+        throw new AppError(
+          'Unable to send reset email right now. Please verify SMTP settings or port access in server logs.',
+          502,
+          'EMAIL_DELIVERY_FAILED'
+        );
+      }
       res.json(genericResponse);
       return;
     }

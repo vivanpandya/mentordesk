@@ -15,17 +15,21 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().default(15 * 60 * 1000),
   RATE_LIMIT_MAX_AUTH: z.coerce.number().default(20),
   RATE_LIMIT_MAX_API: z.coerce.number().default(120),
-  RESEND_API_KEY: z.string().optional().default(''),
-  SMTP_HOST: z.string().optional().default(''),
+  RESEND_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  SMTP_HOST: z.string().optional().default('').transform((v) => v.trim()),
   SMTP_PORT: z.coerce.number().default(587),
   SMTP_SECURE: z
     .string()
     .optional()
     .default('false')
-    .transform((v) => v === 'true'),
-  SMTP_USER: z.string().optional().default(''),
+    .transform((v) => v.trim().toLowerCase() === 'true'),
+  SMTP_USER: z.string().optional().default('').transform((v) => v.trim()),
   SMTP_PASS: z.string().optional().default(''),
-  SMTP_FROM: z.string().optional().default('MentorDesk <no-reply@mentordesk.dev>'),
+  SMTP_FROM: z
+    .string()
+    .optional()
+    .default('MentorDesk <no-reply@mentordesk.dev>')
+    .transform((v) => v.trim()),
 });
 
 const parsed = envSchema.safeParse(process.env);

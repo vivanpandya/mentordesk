@@ -1,6 +1,46 @@
 import nodemailer from 'nodemailer';
 import { env } from '../config/env';
 
+const DEFAULT_FROM = 'MentorDesk <no-reply@mentordesk.dev>';
+
+export interface SmtpRuntimeConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  from: string;
+}
+
+export function resolveSmtpOptions(input: {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  from: string;
+}): SmtpRuntimeConfig {
+  const host = input.host.trim();
+  const user = input.user.trim();
+  const isGmail = host.toLowerCase().includes('gmail.com');
+  const pass = isGmail ? input.pass.replace(/\s+/g, '') : input.pass.trim();
+  const secure = input.port === 465 ? true : input.secure;
+  const trimmedFrom = input.from.trim();
+  const from =
+    isGmail && (!trimmedFrom || trimmedFrom === DEFAULT_FROM)
+      ? `MentorDesk <${user}>`
+      : trimmedFrom || DEFAULT_FROM;
+
+  return {
+    host,
+    port: input.port,
+    secure,
+    user,
+    pass,
+    from,
+  };
+}
+
 export function isEmailConfigured(): boolean {
   if (env.RESEND_API_KEY) return true;
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
@@ -18,7 +58,7 @@ export async function sendPasswordResetEmail(params: {
     `Hi ${fullName},`,
     '',
     'We received a request to reset your MentorDesk password.',
-    `Open the link below within 15 minutes to choose a new password:`,
+    'Open the link below within 15 minutes to choose a new password:',
     resetUrl,
     '',
     'If you did not request this change, you can safely ignore this email.',
@@ -67,18 +107,30 @@ export async function sendPasswordResetEmail(params: {
   }
 
   if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS) {
-    const transporter = nodemailer.createTransport({
+    const smtp = resolveSmtpOptions({
       host: env.SMTP_HOST,
       port: env.SMTP_PORT,
       secure: env.SMTP_SECURE,
+      user: env.SMTP_USER,
+      pass: env.SMTP_PASS,
+      from: env.SMTP_FROM,
+    });
+
+    const transporter = nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.secure,
       auth: {
-        user: env.SMTP_USER,
-        pass: env.SMTP_PASS,
+        user: smtp.user,
+        pass: smtp.pass,
       },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
     });
 
     await transporter.sendMail({
-      from: env.SMTP_FROM,
+      from: smtp.from,
       to,
       subject,
       text,
