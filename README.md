@@ -70,7 +70,7 @@ mentordesk/
 
 ### 1. Start PostgreSQL
 
-If using Docker (recommended — binds to `127.0.0.1:5433` so it will not clash with any existing Postgres on `5432`):
+If using Docker (recommended — binds to `127.0.0.1:15432` so it will not clash with any existing Postgres on `5432`/`5433`):
 
 ```bash
 docker compose up -d
