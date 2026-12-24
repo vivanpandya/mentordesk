@@ -99,6 +99,30 @@ export const authApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  forgotPassword(email: string) {
+    return request<{ ok: boolean; message: string; devResetUrl?: string }>(
+      '/api/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      }
+    );
+  },
+
+  resetPassword(payload: { token: string; password: string }) {
+    return request<{ ok: boolean; message: string }>('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  changePassword(payload: { currentPassword: string; newPassword: string }) {
+    return request<{ ok: boolean; message: string }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const sessionApi = {

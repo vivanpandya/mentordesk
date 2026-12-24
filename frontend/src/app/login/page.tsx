@@ -88,9 +88,18 @@ function LoginFormContent() {
           </div>
 
           <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
-              Password
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
+                Password
+              </label>
+              <Link
+                id="forgot-password-link"
+                href="/forgot-password"
+                className="text-xs font-semibold text-teal-700 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <input
               id="login-password"
               type="password"

@@ -37,9 +37,13 @@ postgresql://USER:PASSWORD@HOST:5432/mentordesk?sslmode=require
    - `JWT_SECRET=<generate-a-strong-random-secret-at-least-32-chars>`
    - `JWT_EXPIRES_IN=7d`
    - `CLIENT_ORIGIN=https://your-app.vercel.app,https://*.vercel.app` *(update with your exact Vercel domain after step 3!)*
+   - `FRONTEND_URL=https://your-app.vercel.app` *(used to generate Forgot Password email links)*
    - `RATE_LIMIT_WINDOW_MS=900000`
    - `RATE_LIMIT_MAX_AUTH=20`
    - `RATE_LIMIT_MAX_API=120`
+   - **For Forgot Password emails** (set either Resend **or** SMTP):
+     - `RESEND_API_KEY=re_...` and `SMTP_FROM=MentorDesk <no-reply@yourdomain.com>`
+     - **Or** `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
 5. Verify your deployed backend health endpoint:
    `https://your-backend.onrender.com/api/health` → `{"status":"ok","database":"connected"}`
 

@@ -1,12 +1,13 @@
 # Database Schema & ER Diagram
 
-MentorDesk uses PostgreSQL with five normalized core tables managed via Prisma ORM (`backend/prisma/schema.prisma`).
+MentorDesk uses PostgreSQL with six normalized tables managed via Prisma ORM (`backend/prisma/schema.prisma`).
 
 ## Entity-Relationship Diagram
 
 ```mermaid
 erDiagram
   users ||--|| profiles : "has 1-to-1"
+  users ||--o{ password_reset_tokens : "requests"
   users ||--o{ sessions : "mentors (mentor_id)"
   users ||--o{ sessions : "joins (student_id)"
   users ||--o{ messages : "sends (sender_id)"
@@ -21,6 +22,15 @@ erDiagram
     enum role "MENTOR | STUDENT"
     timestamp created_at
     timestamp updated_at
+  }
+
+  password_reset_tokens {
+    uuid id PK
+    uuid user_id FK
+    string token_hash UK
+    timestamp expires_at
+    timestamp used_at "nullable"
+    timestamp created_at
   }
 
   profiles {

@@ -334,4 +334,71 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
     expect(delRes.status).toBe(200);
     createdSessionId = '';
   });
+
+  it('supports forgot-password, single-use reset-password, and authenticated change-password for Mentor and Student', async () => {
+    // Unknown email returns generic 200 without enumeration
+    const unknownForgot = await request(baseUrl)
+      .post('/api/auth/forgot-password')
+      .send({ email: 'does-not-exist@example.com' });
+    expect(unknownForgot.status).toBe(200);
+    expect(unknownForgot.body.devResetUrl).toBeUndefined();
+
+    // Student requests password reset
+    const studentForgot = await request(baseUrl)
+      .post('/api/auth/forgot-password')
+      .send({ email: student1Email });
+    expect(studentForgot.status).toBe(200);
+    expect(studentForgot.body.devResetUrl).toContain('/reset-password?token=');
+
+    const resetUrl = new URL(studentForgot.body.devResetUrl);
+    const token = resetUrl.searchParams.get('token')!;
+    expect(token.length).toBeGreaterThanOrEqual(32);
+
+    // Reject weak reset password
+    const weakReset = await request(baseUrl)
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'OnlyLettersPassword' });
+    expect(weakReset.status).toBe(400);
+
+    // Valid reset succeeds
+    const validReset = await request(baseUrl)
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'NewStudentPass123!' });
+    expect(validReset.status).toBe(200);
+
+    // Token is single-use and cannot be reused
+    const reuseReset = await request(baseUrl)
+      .post('/api/auth/reset-password')
+      .send({ token, password: 'AnotherPass123!' });
+    expect(reuseReset.status).toBe(400);
+
+    // Old password rejected, new password succeeds
+    const oldLogin = await request(baseUrl)
+      .post('/api/auth/login')
+      .send({ email: student1Email, password: 'Password123!' });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(baseUrl)
+      .post('/api/auth/login')
+      .send({ email: student1Email, password: 'NewStudentPass123!' });
+    expect(newLogin.status).toBe(200);
+
+    // Authenticated Mentor change-password validates currentPassword
+    const wrongChange = await request(baseUrl)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${mentorToken}`)
+      .send({ currentPassword: 'WrongPassword1!', newPassword: 'MentorUpdated123!' });
+    expect(wrongChange.status).toBe(401);
+
+    const okChange = await request(baseUrl)
+      .post('/api/auth/change-password')
+      .set('Authorization', `Bearer ${mentorToken}`)
+      .send({ currentPassword: 'Password123!', newPassword: 'MentorUpdated123!' });
+    expect(okChange.status).toBe(200);
+
+    const mentorNewLogin = await request(baseUrl)
+      .post('/api/auth/login')
+      .send({ email: mentorEmail, password: 'MentorUpdated123!' });
+    expect(mentorNewLogin.status).toBe(200);
+  });
 });

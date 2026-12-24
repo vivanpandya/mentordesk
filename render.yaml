@@ -22,6 +22,12 @@ services:
         value: 7d
       - key: CLIENT_ORIGIN
         sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SMTP_FROM
+        value: MentorDesk <no-reply@mentordesk.dev>
       - key: RATE_LIMIT_WINDOW_MS
         value: 900000
       - key: RATE_LIMIT_MAX_AUTH

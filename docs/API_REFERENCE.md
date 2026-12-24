@@ -18,6 +18,9 @@ Authenticated routes require `Authorization: Bearer <jwt>` (or `mentordesk_token
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/register` | Public | `{ email, password, fullName, role: "MENTOR" \| "STUDENT", headline?, skills? }` → `201 { token, user }` |
 | `POST` | `/api/auth/login` | Public | `{ email, password }` → `200 { token, user }` |
+| `POST` | `/api/auth/forgot-password` | Public | `{ email }` — generates 15m single-use SHA-256 reset token and sends email |
+| `POST` | `/api/auth/reset-password` | Public | `{ token, password }` — validates token and updates password hash |
+| `POST` | `/api/auth/change-password` | Required | `{ currentPassword, newPassword }` — updates password for signed-in Mentor or Student |
 | `POST` | `/api/auth/logout` | Public | Clears auth cookie |
 | `GET` | `/api/auth/me` | Required | Returns authenticated `{ user }` + profile |
 | `PUT` | `/api/auth/profile` | Required | Updates `{ fullName, headline, bio, skills, timezone, githubUrl }` |

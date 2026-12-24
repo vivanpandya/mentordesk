@@ -1,25 +1,29 @@
+import crypto from 'crypto';
 import { Router, Request, Response, NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import { UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { signAuthToken } from '../lib/jwt';
+import { isEmailConfigured, sendPasswordResetEmail } from '../lib/mailer';
 import { requireAuth } from '../middleware/auth';
 import { authRateLimiter } from '../middleware/rateLimit';
 import { AppError } from '../middleware/error';
-import { env } from '../config/env';
+import { env, resolveFrontendOrigin } from '../config/env';
 
 const router = Router();
 
+const passwordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password cannot exceed 128 characters')
+  .refine((val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val), {
+    message: 'Password must contain at least one letter and one number',
+  });
+
 const registerSchema = z.object({
   email: z.string().email('Please enter a valid email address').max(160).transform((v) => v.toLowerCase().trim()),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password cannot exceed 128 characters')
-    .refine((val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val), {
-      message: 'Password must contain at least one letter and one number',
-    }),
+  password: passwordSchema,
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(80).trim(),
   role: z.enum(['MENTOR', 'STUDENT']),
   headline: z.string().max(140).optional().default('').transform((v) => v.trim()),
@@ -29,6 +33,20 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   email: z.string().email('Please enter a valid email address').max(160).transform((v) => v.toLowerCase().trim()),
   password: z.string().min(1, 'Password is required').max(128),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email('Please enter a valid email address').max(160).transform((v) => v.toLowerCase().trim()),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(32, 'Invalid reset token').max(256).trim(),
+  password: passwordSchema,
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(128),
+  newPassword: passwordSchema,
 });
 
 const profileUpdateSchema = z.object({
@@ -55,6 +73,10 @@ function cookieOptions() {
     secure: env.NODE_ENV === 'production',
     maxAge: 7 * 24 * 60 * 60 * 1000,
   };
+}
+
+function hashResetToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
 router.post('/register', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
@@ -150,6 +172,166 @@ router.post('/login', authRateLimiter, async (req: Request, res: Response, next:
     next(err);
   }
 });
+
+router.post('/forgot-password', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { email } = forgotPasswordSchema.parse(req.body);
+    const emailReady = isEmailConfigured();
+
+    if (env.NODE_ENV === 'production' && !emailReady) {
+      throw new AppError(
+        'Email delivery is not configured on this server. Configure RESEND_API_KEY or SMTP settings to send reset links.',
+        503,
+        'EMAIL_NOT_CONFIGURED'
+      );
+    }
+
+    const genericResponse = {
+      ok: true,
+      message: 'If an account exists for that email address, a password reset link has been sent.',
+    };
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: { profile: true },
+    });
+
+    if (!user) {
+      res.json(genericResponse);
+      return;
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashResetToken(rawToken);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await prisma.$transaction([
+      prisma.passwordResetToken.deleteMany({
+        where: { userId: user.id, usedAt: null },
+      }),
+      prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+        },
+      }),
+    ]);
+
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    const frontendOrigin = resolveFrontendOrigin(originHeader);
+    const resetUrl = `${frontendOrigin}/reset-password?token=${rawToken}`;
+
+    if (emailReady) {
+      await sendPasswordResetEmail({
+        to: user.email,
+        fullName: user.profile?.fullName ?? user.email,
+        resetUrl,
+      });
+      res.json(genericResponse);
+      return;
+    }
+
+    // Local development / test mode without SMTP configured
+    console.log(`[MentorDesk Dev Password Reset] ${user.email} -> ${resetUrl}`);
+    res.json({
+      ...genericResponse,
+      ...(env.NODE_ENV !== 'production' ? { devResetUrl: resetUrl } : {}),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/reset-password', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { token, password } = resetPasswordSchema.parse(req.body);
+    const tokenHash = hashResetToken(token);
+
+    const record = await prisma.passwordResetToken.findUnique({
+      where: { tokenHash },
+    });
+
+    if (!record || record.usedAt !== null || record.expiresAt.getTime() <= Date.now()) {
+      throw new AppError(
+        'This password reset link is invalid or has expired. Please request a new one.',
+        400,
+        'INVALID_OR_EXPIRED_TOKEN'
+      );
+    }
+
+    const rounds = env.NODE_ENV === 'production' ? 12 : 10;
+    const passwordHash = await bcrypt.hash(password, rounds);
+
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: record.userId },
+        data: { passwordHash },
+      }),
+      prisma.passwordResetToken.update({
+        where: { id: record.id },
+        data: { usedAt: new Date() },
+      }),
+      prisma.passwordResetToken.deleteMany({
+        where: { userId: record.userId, id: { not: record.id }, usedAt: null },
+      }),
+    ]);
+
+    res.json({
+      ok: true,
+      message: 'Password updated successfully. You can now sign in with your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post(
+  '/change-password',
+  requireAuth,
+  authRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
+      if (currentPassword === newPassword) {
+        throw new AppError(
+          'New password must be different from your current password',
+          400,
+          'SAME_PASSWORD'
+        );
+      }
+
+      const user = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+      });
+      if (!user) {
+        throw new AppError('User account not found', 404, 'USER_NOT_FOUND');
+      }
+
+      const validCurrent = await bcrypt.compare(currentPassword, user.passwordHash);
+      if (!validCurrent) {
+        throw new AppError('Current password is incorrect', 401, 'INVALID_CREDENTIALS');
+      }
+
+      const rounds = env.NODE_ENV === 'production' ? 12 : 10;
+      const passwordHash = await bcrypt.hash(newPassword, rounds);
+
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: user.id },
+          data: { passwordHash },
+        }),
+        prisma.passwordResetToken.deleteMany({
+          where: { userId: user.id },
+        }),
+      ]);
+
+      res.json({ ok: true, message: 'Password updated successfully.' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 router.post('/logout', (_req: Request, res: Response) => {
   res.clearCookie('mentordesk_token', {
