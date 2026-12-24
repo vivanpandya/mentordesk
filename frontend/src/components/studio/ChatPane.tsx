@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Code2, Copy, MessageSquare, Send, ArrowDownToLine } from 'lucide-react';
 import { SessionMessage } from '@/lib/types';
 import { cn, formatRelativeTime } from '@/lib/utils';
@@ -124,8 +125,11 @@ export function ChatPane({
             const senderRole = msg.sender?.role;
 
             return (
-              <div
+              <motion.div
                 key={msg.id}
+                initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.22 }}
                 className={cn('flex flex-col gap-1', isOwn ? 'items-end' : 'items-start')}
               >
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-400 px-1">
@@ -190,7 +194,7 @@ export function ChatPane({
                     {msg.content}
                   </div>
                 )}
-              </div>
+              </motion.div>
             );
           })
         )}

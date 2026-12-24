@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { Socket } from 'socket.io-client';
 import {
   Mic,
@@ -453,7 +454,19 @@ function ActiveVideoCall({
           {peer && (
             <div className="absolute left-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-md bg-slate-950/80 px-2 py-1 text-[11px] text-slate-200 border border-slate-800">
               {peer.audioEnabled ? (
-                <Mic className="h-3 w-3 text-emerald-400" />
+                <>
+                  <Mic className="h-3 w-3 text-emerald-400" />
+                  <span className="inline-flex items-end gap-0.5 h-2.5">
+                    {[0.4, 0.9, 0.6].map((h, i) => (
+                      <motion.span
+                        key={i}
+                        animate={{ scaleY: [h, 1, 0.35, h] }}
+                        transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15 }}
+                        className="w-0.5 h-full origin-bottom rounded-full bg-emerald-400"
+                      />
+                    ))}
+                  </span>
+                </>
               ) : (
                 <MicOff className="h-3 w-3 text-rose-400" />
               )}

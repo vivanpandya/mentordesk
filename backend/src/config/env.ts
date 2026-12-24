@@ -11,6 +11,9 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('7d'),
   CLIENT_ORIGIN: z.string().default('http://localhost:3000'),
   SESSION_TIMEOUT_CHECK_MS: z.coerce.number().default(30000),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().default(15 * 60 * 1000),
+  RATE_LIMIT_MAX_AUTH: z.coerce.number().default(20),
+  RATE_LIMIT_MAX_API: z.coerce.number().default(120),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -21,6 +24,17 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+if (env.NODE_ENV === 'production') {
+  const isWeakSecret =
+    env.JWT_SECRET.length < 32 ||
+    env.JWT_SECRET.includes('local-dev-secret') ||
+    env.JWT_SECRET.includes('replace-with');
+  if (isWeakSecret) {
+    console.error('Production startup blocked: JWT_SECRET must be a strong random secret (>= 32 chars).');
+    process.exit(1);
+  }
+}
 
 export const allowedOrigins = env.CLIENT_ORIGIN.split(',')
   .map((origin) => origin.trim())

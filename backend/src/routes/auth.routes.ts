@@ -5,51 +5,59 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { signAuthToken } from '../lib/jwt';
 import { requireAuth } from '../middleware/auth';
+import { authRateLimiter } from '../middleware/rateLimit';
 import { AppError } from '../middleware/error';
 import { env } from '../config/env';
 
 const router = Router();
 
 const registerSchema = z.object({
-  email: z.string().email('Please enter a valid email address').transform((v) => v.toLowerCase().trim()),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  email: z.string().email('Please enter a valid email address').max(160).transform((v) => v.toLowerCase().trim()),
+  password: z
+    .string()
+    .min(8, 'Password must be at least 8 characters')
+    .max(128, 'Password cannot exceed 128 characters')
+    .refine((val) => /[A-Za-z]/.test(val) && /[0-9]/.test(val), {
+      message: 'Password must contain at least one letter and one number',
+    }),
   fullName: z.string().min(2, 'Full name must be at least 2 characters').max(80).trim(),
   role: z.enum(['MENTOR', 'STUDENT']),
-  headline: z.string().max(140).optional().default(''),
-  skills: z.array(z.string().max(40)).max(12).optional().default([]),
+  headline: z.string().max(140).optional().default('').transform((v) => v.trim()),
+  skills: z.array(z.string().trim().min(1).max(40)).max(12).optional().default([]),
 });
 
 const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address').transform((v) => v.toLowerCase().trim()),
-  password: z.string().min(1, 'Password is required'),
+  email: z.string().email('Please enter a valid email address').max(160).transform((v) => v.toLowerCase().trim()),
+  password: z.string().min(1, 'Password is required').max(128),
 });
 
 const profileUpdateSchema = z.object({
   fullName: z.string().min(2).max(80).trim(),
-  headline: z.string().max(140).optional().default(''),
-  bio: z.string().max(1000).optional().default(''),
+  headline: z.string().max(140).optional().default('').transform((v) => v.trim()),
+  bio: z.string().max(1000).optional().default('').transform((v) => v.trim()),
   skills: z.array(z.string().trim().min(1).max(40)).max(15).optional().default([]),
-  timezone: z.string().max(64).optional().default('UTC'),
+  timezone: z.string().max(64).optional().default('UTC').transform((v) => v.trim()),
   githubUrl: z
     .string()
     .max(255)
     .optional()
     .default('')
+    .transform((v) => v.trim())
     .refine((val) => val === '' || /^https?:\/\/.+/.test(val), {
       message: 'GitHub URL must start with http:// or https://',
     }),
 });
 
-function setTokenCookie(res: Response, token: string) {
-  res.cookie('mentordesk_token', token, {
+function cookieOptions() {
+  return {
     httpOnly: true,
-    sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+    sameSite: (env.NODE_ENV === 'production' ? 'none' : 'lax') as 'none' | 'lax',
     secure: env.NODE_ENV === 'production',
     maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
+  };
 }
 
-router.post('/register', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/register', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = registerSchema.parse(req.body);
 
@@ -58,7 +66,8 @@ router.post('/register', async (req: Request, res: Response, next: NextFunction)
       throw new AppError('An account with this email already exists', 409, 'EMAIL_EXISTS');
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const rounds = env.NODE_ENV === 'production' ? 12 : 10;
+    const passwordHash = await bcrypt.hash(data.password, rounds);
 
     const user = await prisma.user.create({
       data: {
@@ -85,7 +94,7 @@ router.post('/register', async (req: Request, res: Response, next: NextFunction)
       fullName: user.profile?.fullName ?? data.fullName,
     });
 
-    setTokenCookie(res, token);
+    res.cookie('mentordesk_token', token, cookieOptions());
 
     res.status(201).json({
       token,
@@ -101,7 +110,7 @@ router.post('/register', async (req: Request, res: Response, next: NextFunction)
   }
 });
 
-router.post('/login', async (req: Request, res: Response, next: NextFunction) => {
+router.post('/login', authRateLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = loginSchema.parse(req.body);
 
@@ -126,7 +135,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
       fullName: user.profile?.fullName ?? user.email,
     });
 
-    setTokenCookie(res, token);
+    res.cookie('mentordesk_token', token, cookieOptions());
 
     res.json({
       token,
@@ -143,7 +152,11 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
 });
 
 router.post('/logout', (_req: Request, res: Response) => {
-  res.clearCookie('mentordesk_token');
+  res.clearCookie('mentordesk_token', {
+    httpOnly: true,
+    sameSite: env.NODE_ENV === 'production' ? 'none' : 'lax',
+    secure: env.NODE_ENV === 'production',
+  });
   res.json({ ok: true });
 });
 

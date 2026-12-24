@@ -29,14 +29,17 @@ postgresql://USER:PASSWORD@HOST:5432/mentordesk?sslmode=require
      ```bash
      npx prisma db push && npm start
      ```
-     *(Optionally run `npm run db:seed` once in the Render Shell to load demo Mentor/Student accounts.)*
-4. Add **Environment Variables** in Render:
+     *(No demo/temporary users are created—your production database starts clean.)*
+4. Add **Environment Variables** in Render (or deploy directly using the root [render.yaml](../render.yaml) Blueprint):
    - `NODE_ENV=production`
    - `PORT=4000` (or let Render inject `PORT` automatically)
    - `DATABASE_URL=<your-managed-postgres-connection-string>`
-   - `JWT_SECRET=<generate-a-64-char-random-secret>`
+   - `JWT_SECRET=<generate-a-strong-random-secret-at-least-32-chars>`
    - `JWT_EXPIRES_IN=7d`
-   - `CLIENT_ORIGIN=https://your-app.vercel.app` *(update this right after deploying Vercel!)*
+   - `CLIENT_ORIGIN=https://your-app.vercel.app,https://*.vercel.app` *(update with your exact Vercel domain after step 3!)*
+   - `RATE_LIMIT_WINDOW_MS=900000`
+   - `RATE_LIMIT_MAX_AUTH=20`
+   - `RATE_LIMIT_MAX_API=120`
 5. Verify your deployed backend health endpoint:
    `https://your-backend.onrender.com/api/health` → `{"status":"ok","database":"connected"}`
 
@@ -49,13 +52,14 @@ postgresql://USER:PASSWORD@HOST:5432/mentordesk?sslmode=require
    - **Root Directory**: `frontend`
    - **Framework Preset**: `Next.js`
    - **Build Command**: `npm run build`
+   - *(Includes [frontend/vercel.json](../frontend/vercel.json) with strict security headers and WebRTC camera/mic `Permissions-Policy`.)*
 3. Add **Environment Variables** in Vercel:
    - `NEXT_PUBLIC_API_URL=https://your-backend.onrender.com`
    - `NEXT_PUBLIC_SOCKET_URL=https://your-backend.onrender.com`
    - `NEXT_PUBLIC_ICE_SERVERS=[{"urls":"stun:stun.l.google.com:19302"},{"urls":"stun:stun1.l.google.com:19302"}]`
      *(For strict corporate NAT/firewall traversal in production, append a TURN server object `{ "urls": "turn:...", "username": "...", "credential": "..." }` to this JSON array.)*
 4. Deploy and copy your live Vercel domain (e.g. `https://mentordesk.vercel.app`).
-5. Go back to **Render → Environment** and set `CLIENT_ORIGIN=https://mentordesk.vercel.app` (comma-separate multiple preview domains if needed), then restart/redeploy the Render service.
+5. Go back to **Render → Environment** and set `CLIENT_ORIGIN=https://mentordesk.vercel.app,https://your-preview-domain.vercel.app`, then restart/redeploy the Render service.
 
 ---
 

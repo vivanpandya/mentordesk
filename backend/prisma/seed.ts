@@ -4,6 +4,10 @@ import { PrismaClient, SessionStatus, UserRole, MessageType } from '@prisma/clie
 
 const prisma = new PrismaClient();
 
+const allowDemoSeed =
+  process.env.NODE_ENV !== 'production' &&
+  (process.env.ALLOW_DEMO_SEED === 'true' || process.argv.includes('--demo'));
+
 const STARTER_TS_CODE = `// MentorDesk Live Session — Async Queue & Debounce Walkthrough
 // Try editing together in real time or running this in the JS/TS Sandbox!
 
@@ -70,6 +74,13 @@ if __name__ == "__main__":
 `;
 
 async function main() {
+  if (!allowDemoSeed) {
+    console.log(
+      'Demo seeding skipped (production-safe). Pass ALLOW_DEMO_SEED=true or --demo in development only if sample data is needed.'
+    );
+    return;
+  }
+
   const passwordHash = await bcrypt.hash('MentorDesk123!', 10);
 
   const mentor = await prisma.user.upsert({

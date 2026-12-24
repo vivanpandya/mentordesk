@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { Prisma } from '@prisma/client';
 import { ZodError } from 'zod';
 
 export class AppError extends Error {
@@ -28,6 +29,14 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     return;
   }
 
+  if (err instanceof SyntaxError && 'body' in err) {
+    res.status(400).json({
+      error: 'Malformed JSON request body',
+      code: 'INVALID_JSON',
+    });
+    return;
+  }
+
   if (err instanceof ZodError) {
     res.status(400).json({
       error: err.errors[0]?.message || 'Validation error',
@@ -35,6 +44,23 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       details: err.flatten().fieldErrors,
     });
     return;
+  }
+
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2002') {
+      res.status(409).json({
+        error: 'A record with this unique value already exists',
+        code: 'CONFLICT',
+      });
+      return;
+    }
+    if (err.code === 'P2025') {
+      res.status(404).json({
+        error: 'Requested record was not found',
+        code: 'NOT_FOUND',
+      });
+      return;
+    }
   }
 
   console.error('Unhandled server error:', err);

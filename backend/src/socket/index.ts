@@ -4,7 +4,27 @@ import { MessageType, SessionStatus, UserRole } from '@prisma/client';
 import { isOriginAllowed } from '../lib/cors';
 import { verifyAuthToken } from '../lib/jwt';
 import { prisma } from '../lib/prisma';
+import { SUPPORTED_LANGUAGES } from '../lib/templates';
 import { expireSessionIfNeeded, sessionInclude } from '../routes/session.routes';
+
+const validLanguageSet = new Set<string>(SUPPORTED_LANGUAGES);
+
+function createSocketRateGuard() {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  return (key: string, maxRequests: number, windowMs: number): boolean => {
+    const now = Date.now();
+    const entry = buckets.get(key);
+    if (!entry || now > entry.resetAt) {
+      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (entry.count >= maxRequests) {
+      return false;
+    }
+    entry.count += 1;
+    return true;
+  };
+}
 
 export interface SocketUser {
   id: string;
@@ -78,6 +98,7 @@ function scheduleCodePersist(sessionId: string, code: string, language?: string)
 export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     addTrailingSlash: false,
+    maxHttpBufferSize: 256 * 1024,
     cors: {
       origin: (origin, callback) => {
         if (isOriginAllowed(origin)) {
@@ -134,6 +155,7 @@ export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
   io.on('connection', (socket: Socket) => {
     const user = socket.data.user as SocketUser;
     const joinedSessions = new Set<string>();
+    const allowEvent = createSocketRateGuard();
 
     const verifyMembership = async (sessionId: string) => {
       const found = await expireSessionIfNeeded(sessionId);
@@ -245,7 +267,10 @@ export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
         version?: number;
       }) => {
         try {
-          const { sessionId, code, language, version = Date.now() } = payload;
+          if (!allowEvent('code:change', 50, 2000)) return;
+          const { sessionId, code, language, version = Date.now() } = payload ?? {};
+          if (!sessionId || typeof code !== 'string' || code.length > 200000) return;
+          if (language && !validLanguageSet.has(language)) return;
           if (!joinedSessions.has(sessionId)) return;
 
           const session = await prisma.session.findUnique({
@@ -286,7 +311,9 @@ export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
       'language:change',
       async (payload: { sessionId: string; language: string }) => {
         try {
-          const { sessionId, language } = payload;
+          if (!allowEvent('language:change', 12, 5000)) return;
+          const { sessionId, language } = payload ?? {};
+          if (!sessionId || !validLanguageSet.has(language)) return;
           if (!joinedSessions.has(sessionId)) return;
 
           const session = await prisma.session.findUnique({
@@ -350,7 +377,8 @@ export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
           endColumn: number;
         };
       }) => {
-        if (!joinedSessions.has(payload.sessionId)) return;
+        if (!allowEvent('cursor:change', 40, 2000)) return;
+        if (!payload?.sessionId || !joinedSessions.has(payload.sessionId)) return;
         socket.to(`session:${payload.sessionId}`).emit('cursor:sync', {
           userId: user.id,
           fullName: user.fullName,
@@ -373,7 +401,11 @@ export function createRealtimeServer(httpServer: HttpServer): SocketIOServer {
         ack?: (res: { ok: boolean; message?: unknown; error?: string }) => void
       ) => {
         try {
-          const { sessionId, content, type = 'TEXT', language } = payload;
+          if (!allowEvent('chat:send', 25, 15000)) {
+            ack?.({ ok: false, error: 'Sending messages too quickly. Please slow down.' });
+            return;
+          }
+          const { sessionId, content, type = 'TEXT', language } = payload ?? {};
           const trimmed = content?.trim() ?? '';
           if (!trimmed || trimmed.length > 8000) {
             ack?.({ ok: false, error: 'Message must be between 1 and 8000 characters' });

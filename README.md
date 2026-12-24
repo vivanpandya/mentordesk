@@ -100,20 +100,14 @@ npm run dev
 
 ---
 
-## Demo Accounts (Pre-Seeded)
+## Security & Production Features
 
-| Role | Email | Password |
-| --- | --- | --- |
-| **Mentor** | `mentor@mentordesk.dev` | `MentorDesk123!` |
-| **Student** | `student@mentordesk.dev` | `MentorDesk123!` |
-| **Student 2** | `alex@mentordesk.dev` | `MentorDesk123!` |
+- **Strict CORS**: Production mode locks REST & Socket.io origins to `CLIENT_ORIGIN` (supports exact domains and wildcard subdomains such as `https://*.vercel.app`).
+- **Rate Limiting**: Auth endpoints (`/api/auth/login`, `/api/auth/register`) are rate-limited (`20 req / 15m` per IP), general API routes (`120 req / min`), session mutations (`30 req / 5m`), plus per-socket sliding-window limits on code, cursor, language, and chat events.
+- **Security Headers & Input Hardening**: Helmet (`X-Frame-Options: DENY`, HSTS in prod, `Permissions-Policy` in `frontend/vercel.json`), 512KB JSON body caps, `bcrypt` hashing (12 rounds in production), password complexity (`8+ chars`, letter + number), and strict `JWT_SECRET` startup verification in production.
+- **Zero Temporary Accounts**: Production deployments start with a clean empty database—register your own Mentor and Student accounts at `/register`.
 
-Pre-seeded rooms:
-- `md-ts-live` — Active TypeScript concurrency session (Mentor + Student enrolled)
-- `md-open-room` — Open room ready for any student to join via `/join/md-open-room`
-- `md-py-algo` — Completed Python session demonstrating read-only archive & snapshots
-
-> **Tip for testing 1-on-1 collaboration on one computer:** Sign in as Mentor in a regular browser window and as Student in an Incognito/Private window (so browser storage stays separate), then open the same session room side-by-side.
+> **Tip for testing 1-on-1 collaboration on one computer:** Register or sign in as a Mentor in a regular browser window and as a Student in an Incognito/Private window, then join the session via invite link.
 
 ---
 

@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, ArrowRight, Sparkles } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Loader2, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { useAuth } from '@/components/AuthProvider';
 import { useToast } from '@/components/ToastProvider';
@@ -20,11 +21,12 @@ function LoginFormContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const performLogin = async (targetEmail: string, targetPassword: string) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      const user = await login(targetEmail, targetPassword);
+      const user = await login(email, password);
       pushToast({
         title: `Welcome back, ${user.profile?.fullName || user.email}`,
         description: `Signed in as ${user.role.toLowerCase()}.`,
@@ -38,28 +40,36 @@ function LoginFormContent() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await performLogin(email, password);
-  };
-
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col justify-center px-4 py-12 sm:px-6">
+    <motion.div
+      initial={{ opacity: 0, y: 18, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="mx-auto flex w-full max-w-md flex-col justify-center px-4 py-12 sm:px-6"
+    >
       <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-950">Sign in to MentorDesk</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950">Sign in to MentorDesk</h1>
+          <ShieldCheck className="h-5 w-5 text-teal-600" />
+        </div>
         <p className="mt-1.5 text-sm text-slate-600">
           Access your 1-on-1 mentorship sessions, live editor, and chat history.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
-            >
-              {error}
-            </div>
-          )}
+          <AnimatePresence>
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, height: 0, y: -4 }}
+                animate={{ opacity: 1, height: 'auto', y: 0 }}
+                exit={{ opacity: 0, height: 0, y: -4 }}
+                role="alert"
+                className="overflow-hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+              >
+                {error}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div>
             <label htmlFor="login-email" className="block text-sm font-medium text-slate-700">
@@ -73,7 +83,7 @@ function LoginFormContent() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/15"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/15 transition-shadow"
             />
           </div>
 
@@ -89,55 +99,23 @@ function LoginFormContent() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/15"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/15 transition-shadow"
             />
           </div>
 
-          <button
+          <motion.button
             id="login-submit-btn"
             type="submit"
             disabled={submitting}
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.99 }}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:opacity-60 transition-colors"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Sign in
             {!submitting && <ArrowRight className="h-4 w-4" />}
-          </button>
+          </motion.button>
         </form>
-
-        {/* Demo Quick Login Section */}
-        <div className="mt-6 border-t border-slate-100 pt-5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <Sparkles className="h-3.5 w-3.5 text-teal-600" />
-            Local Demo Accounts
-          </div>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              id="demo-mentor-login-btn"
-              type="button"
-              disabled={submitting}
-              onClick={() => void performLogin('mentor@mentordesk.dev', 'MentorDesk123!')}
-              className="flex flex-col items-start rounded-xl border border-blue-200 bg-blue-50/60 px-3 py-2.5 text-left hover:bg-blue-50 transition-colors"
-            >
-              <span className="text-xs font-bold text-blue-800">Demo Mentor</span>
-              <span className="text-[11px] text-blue-700/80 truncate w-full">
-                mentor@mentordesk.dev
-              </span>
-            </button>
-            <button
-              id="demo-student-login-btn"
-              type="button"
-              disabled={submitting}
-              onClick={() => void performLogin('student@mentordesk.dev', 'MentorDesk123!')}
-              className="flex flex-col items-start rounded-xl border border-teal-200 bg-teal-50/60 px-3 py-2.5 text-left hover:bg-teal-50 transition-colors"
-            >
-              <span className="text-xs font-bold text-teal-800">Demo Student</span>
-              <span className="text-[11px] text-teal-700/80 truncate w-full">
-                student@mentordesk.dev
-              </span>
-            </button>
-          </div>
-        </div>
 
         <p className="mt-6 text-center text-sm text-slate-600">
           Don&apos;t have an account?{' '}
@@ -149,7 +127,7 @@ function LoginFormContent() {
           </Link>
         </p>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

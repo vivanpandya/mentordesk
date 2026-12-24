@@ -53,14 +53,26 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
     await prisma.$disconnect();
   });
 
-  it('GET /api/health confirms PostgreSQL connection', async () => {
+  it('GET /api/health confirms PostgreSQL connection and security headers', async () => {
     const res = await request(baseUrl).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(res.body.database).toBe('connected');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
   });
 
   it('registers Mentor and two Students and verifies auth + profile update', async () => {
+    // Reject weak password missing digits
+    const weakRes = await request(baseUrl).post('/api/auth/register').send({
+      email: mentorEmail,
+      password: 'PasswordOnly',
+      fullName: 'Weak Password User',
+      role: 'MENTOR',
+    });
+    expect(weakRes.status).toBe(400);
+
     const mentorRes = await request(baseUrl).post('/api/auth/register').send({
       email: mentorEmail,
       password: 'Password123!',

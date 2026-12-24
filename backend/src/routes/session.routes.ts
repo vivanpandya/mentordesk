@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { getStarterTemplate, SUPPORTED_LANGUAGES } from '../lib/templates';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { sessionMutationLimiter } from '../middleware/rateLimit';
 import { AppError } from '../middleware/error';
 
 const router = Router();
@@ -21,7 +22,7 @@ const createSessionSchema = z.object({
 });
 
 const joinSessionSchema = z.object({
-  inviteCode: z.string().min(3, 'Invite code or URL is required').trim(),
+  inviteCode: z.string().min(3, 'Invite code or URL is required').max(200).trim(),
 });
 
 const extendSessionSchema = z.object({
@@ -30,7 +31,7 @@ const extendSessionSchema = z.object({
 
 const createSnapshotSchema = z.object({
   label: z.string().min(1, 'Snapshot label is required').max(100).trim(),
-  language: z.string().min(1).max(32),
+  language: z.enum(SUPPORTED_LANGUAGES),
   code: z.string().max(200000),
 });
 
@@ -175,6 +176,7 @@ router.post(
   '/',
   requireAuth,
   requireRole(UserRole.MENTOR),
+  sessionMutationLimiter,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = createSessionSchema.parse(req.body);
@@ -238,7 +240,7 @@ router.post(
 );
 
 // Join a session via invite code or URL
-router.post('/join', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/join', requireAuth, sessionMutationLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { inviteCode: rawInvite } = joinSessionSchema.parse(req.body);
     const inviteCode = normalizeInviteCode(rawInvite);
@@ -639,7 +641,7 @@ router.get('/:id/snapshots', requireAuth, async (req: Request, res: Response, ne
 });
 
 // Save a named code snapshot
-router.post('/:id/snapshots', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/:id/snapshots', requireAuth, sessionMutationLimiter, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const user = req.user!;
     const data = createSnapshotSchema.parse(req.body);

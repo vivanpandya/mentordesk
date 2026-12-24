@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Loader2, ArrowRight, GraduationCap, Compass } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Loader2, ArrowRight, GraduationCap, Compass, Check } from 'lucide-react';
 import { Navbar } from '@/components/Navbar';
 import { useAuth } from '@/components/AuthProvider';
 import { useToast } from '@/components/ToastProvider';
@@ -26,9 +27,19 @@ function RegisterFormContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasMinLen = password.length >= 8;
+  const hasLetter = /[A-Za-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const strengthScore = [hasMinLen, hasLetter, hasNumber].filter(Boolean).length;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!hasMinLen || !hasLetter || !hasNumber) {
+      setError('Password must be at least 8 characters and include a letter and a number.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const skills = skillsInput
@@ -60,7 +71,12 @@ function RegisterFormContent() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col justify-center px-4 py-10 sm:px-6">
+    <motion.div
+      initial={{ opacity: 0, y: 18, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="mx-auto flex w-full max-w-lg flex-col justify-center px-4 py-10 sm:px-6"
+    >
       <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
         <h1 className="text-2xl font-bold tracking-tight text-slate-950">Create your account</h1>
         <p className="mt-1.5 text-sm text-slate-600">
@@ -68,16 +84,21 @@ function RegisterFormContent() {
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
-            >
-              {error}
-            </div>
-          )}
+          <AnimatePresence>
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                role="alert"
+                className="overflow-hidden rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700"
+              >
+                {error}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {/* Role Selector */}
+          {/* Animated Role Selector */}
           <div>
             <span className="block text-sm font-medium text-slate-700 mb-2">I am joining as a</span>
             <div className="grid grid-cols-2 gap-3">
@@ -85,39 +106,47 @@ function RegisterFormContent() {
                 id="role-select-student"
                 type="button"
                 onClick={() => setRole('STUDENT')}
-                className={cn(
-                  'flex flex-col items-start rounded-xl border p-3.5 text-left transition-all',
-                  role === 'STUDENT'
-                    ? 'border-teal-600 bg-teal-50/70 ring-2 ring-teal-600/15'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                )}
+                className="relative flex flex-col items-start rounded-xl border border-slate-200 p-3.5 text-left transition-colors hover:bg-slate-50/50"
               >
-                <GraduationCap
-                  className={cn(
-                    'h-5 w-5',
-                    role === 'STUDENT' ? 'text-teal-700' : 'text-slate-500'
-                  )}
-                />
-                <span className="mt-2 text-sm font-bold text-slate-900">Student</span>
-                <span className="text-xs text-slate-500">Join mentor sessions via link</span>
+                {role === 'STUDENT' && (
+                  <motion.div
+                    layoutId="auth-role-highlight"
+                    transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                    className="absolute inset-0 rounded-xl border-2 border-teal-600 bg-teal-50/60"
+                  />
+                )}
+                <div className="relative z-10">
+                  <GraduationCap
+                    className={cn(
+                      'h-5 w-5',
+                      role === 'STUDENT' ? 'text-teal-700' : 'text-slate-500'
+                    )}
+                  />
+                  <span className="mt-2 block text-sm font-bold text-slate-900">Student</span>
+                  <span className="block text-xs text-slate-500">Join mentor sessions via link</span>
+                </div>
               </button>
 
               <button
                 id="role-select-mentor"
                 type="button"
                 onClick={() => setRole('MENTOR')}
-                className={cn(
-                  'flex flex-col items-start rounded-xl border p-3.5 text-left transition-all',
-                  role === 'MENTOR'
-                    ? 'border-blue-600 bg-blue-50/70 ring-2 ring-blue-600/15'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
-                )}
+                className="relative flex flex-col items-start rounded-xl border border-slate-200 p-3.5 text-left transition-colors hover:bg-slate-50/50"
               >
-                <Compass
-                  className={cn('h-5 w-5', role === 'MENTOR' ? 'text-blue-700' : 'text-slate-500')}
-                />
-                <span className="mt-2 text-sm font-bold text-slate-900">Mentor</span>
-                <span className="text-xs text-slate-500">Create & lead 1-on-1 rooms</span>
+                {role === 'MENTOR' && (
+                  <motion.div
+                    layoutId="auth-role-highlight"
+                    transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+                    className="absolute inset-0 rounded-xl border-2 border-blue-600 bg-blue-50/60"
+                  />
+                )}
+                <div className="relative z-10">
+                  <Compass
+                    className={cn('h-5 w-5', role === 'MENTOR' ? 'text-blue-700' : 'text-slate-500')}
+                  />
+                  <span className="mt-2 block text-sm font-bold text-slate-900">Mentor</span>
+                  <span className="block text-xs text-slate-500">Create & lead 1-on-1 rooms</span>
+                </div>
               </button>
             </div>
           </div>
@@ -158,7 +187,7 @@ function RegisterFormContent() {
 
           <div>
             <label htmlFor="register-password" className="block text-sm font-medium text-slate-700">
-              Password (min 8 characters)
+              Password
             </label>
             <input
               id="register-password"
@@ -168,9 +197,36 @@ function RegisterFormContent() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
+              placeholder="At least 8 chars with a letter & number"
               className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/15"
             />
+            {/* Animated password strength indicator */}
+            <div className="mt-2 space-y-1.5">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <motion.div
+                  initial={false}
+                  animate={{ width: `${(strengthScore / 3) * 100}%` }}
+                  transition={{ duration: 0.25 }}
+                  className={cn(
+                    'h-full rounded-full',
+                    strengthScore <= 1 && 'bg-rose-500',
+                    strengthScore === 2 && 'bg-amber-500',
+                    strengthScore === 3 && 'bg-emerald-500'
+                  )}
+                />
+              </div>
+              <div className="flex flex-wrap gap-3 text-[11px]">
+                <span className={cn('inline-flex items-center gap-1', hasMinLen ? 'text-emerald-700' : 'text-slate-400')}>
+                  <Check className="h-3 w-3" /> 8+ chars
+                </span>
+                <span className={cn('inline-flex items-center gap-1', hasLetter ? 'text-emerald-700' : 'text-slate-400')}>
+                  <Check className="h-3 w-3" /> 1 letter
+                </span>
+                <span className={cn('inline-flex items-center gap-1', hasNumber ? 'text-emerald-700' : 'text-slate-400')}>
+                  <Check className="h-3 w-3" /> 1 number
+                </span>
+              </div>
+            </div>
           </div>
 
           <div>
@@ -205,16 +261,18 @@ function RegisterFormContent() {
             />
           </div>
 
-          <button
+          <motion.button
             id="register-submit-btn"
             type="submit"
             disabled={submitting}
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.99 }}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-700 disabled:opacity-60 transition-colors"
           >
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Create Account
             {!submitting && <ArrowRight className="h-4 w-4" />}
-          </button>
+          </motion.button>
         </form>
 
         <p className="mt-6 text-center text-sm text-slate-600">
@@ -227,7 +285,7 @@ function RegisterFormContent() {
           </Link>
         </p>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
