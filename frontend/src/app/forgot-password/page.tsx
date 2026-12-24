@@ -66,12 +66,15 @@ export default function ForgotPasswordPage() {
                     <p className="mt-1 text-xs text-emerald-800 leading-relaxed">
                       {submittedMessage}
                     </p>
+                    <p className="mt-1.5 text-xs text-emerald-700 leading-relaxed">
+                      If it does not appear in your Primary inbox within a minute, please check your Spam or Junk folder.
+                    </p>
                   </div>
                 </div>
 
                 {devResetUrl && (
                   <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900 space-y-2">
-                    <p className="font-semibold">Local Development Reset Link (SMTP not configured):</p>
+                    <p className="font-semibold">Preview Reset Link (email transport disabled in current environment):</p>
                     <Link
                       id="dev-reset-link-btn"
                       href={devResetUrl.replace(/^https?:\/\/[^/]+/, '')}

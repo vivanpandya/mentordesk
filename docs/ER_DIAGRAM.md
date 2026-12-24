@@ -92,7 +92,8 @@ erDiagram
 ## Indexing & Constraints
 
 - **`users.email`**: Unique index for authentication lookup.
+- **`password_reset_tokens(token_hash, user_id, expires_at)`**: Unique hash lookup plus composite expiry/user indexes with `ON DELETE CASCADE`.
 - **`profiles.user_id`**: Unique foreign key (`ON DELETE CASCADE`) enforcing 1-to-1 profile integrity.
-- **`sessions.invite_code`**: Unique index for fast invite link lookup (`/join/[inviteCode]`).
-- **`sessions(mentor_id)`, `sessions(student_id)`, `sessions(status)`**: Indexed for fast dashboard filtering and timeout worker queries.
+- **`sessions.invite_code`**: Unique index for invite link resolution (`/join/[inviteCode]`).
+- **`sessions(mentor_id)`, `sessions(student_id)`, `sessions(status)`**: Indexed for dashboard filtering and timeout worker queries.
 - **`messages(session_id, created_at)`** & **`code_snapshots(session_id, created_at)`**: Composite indexes for chronological room history loading.

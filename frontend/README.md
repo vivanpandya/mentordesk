@@ -1,36 +1,23 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MentorDesk Web Client
 
-## Getting Started
+Next.js 16 App Router client for 1-on-1 mentorship workspaces, integrating Monaco Editor collaboration, isolated Web Worker JS/TS execution, Socket.io state synchronization, and WebRTC peer media streams.
 
-First, run the development server:
+## Application Routes
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+| Route | Access | Purpose |
+| --- | --- | --- |
+| `/` | Public | Product overview and animated studio preview |
+| `/login` | Public | Credential sign-in (`MENTOR` / `STUDENT`) |
+| `/register` | Public | Account creation with role selector and password policy validation |
+| `/forgot-password` | Public | Password recovery request workflow |
+| `/reset-password` | Public | Single-use token password reset screen |
+| `/dashboard` | Authenticated | Session directory, status filtering, and room management |
+| `/profile` | Authenticated | Profile settings and authenticated password updates |
+| `/join/[inviteCode]` | Authenticated | 1-on-1 room verification and invite claim flow |
+| `/session/[id]` | Session Member | Live studio (Monaco editor, WebRTC video, chat, snapshots) |
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Verification Scripts
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `npm run dev` — Development server on port `3000` with API/Socket rewrites
+- `npm run build` — Production Turbopack build
+- `npm run lint` — ESLint (`eslint-config-next` core-web-vitals + TypeScript)

@@ -5,6 +5,10 @@ import { createApp } from './app';
 import { createRealtimeServer } from './socket';
 import { startSessionTimeoutWorker } from './services/sessionTimeout';
 
+/**
+ * Connects PostgreSQL, initializes HTTP and Socket.io transports, starts the
+ * session timeout monitor, and registers graceful SIGINT/SIGTERM shutdown hooks.
+ */
 async function bootstrap() {
   await prisma.$connect();
 

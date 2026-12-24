@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { createRealtimeServer } from '../src/socket';
 import { prisma } from '../src/lib/prisma';
-import { resolveSmtpOptions } from '../src/lib/mailer';
+import { extractEmailAddress, resolveSmtpOptions } from '../src/lib/mailer';
 
 describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
   let httpServer: http.Server;
@@ -432,5 +432,10 @@ describe('MentorDesk End-to-End Backend API & Realtime Suite', () => {
     expect(relayConfig.secure).toBe(false);
     expect(relayConfig.pass).toBe('relay-secret');
     expect(relayConfig.from).toBe('MentorDesk <support@example.org>');
+
+    expect(extractEmailAddress('MentorDesk <care.stackdesk@gmail.com>')).toBe(
+      'care.stackdesk@gmail.com'
+    );
+    expect(extractEmailAddress('no-reply@mentordesk.dev')).toBe('no-reply@mentordesk.dev');
   });
 });

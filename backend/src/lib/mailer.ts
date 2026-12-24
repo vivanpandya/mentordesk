@@ -12,6 +12,19 @@ export interface SmtpRuntimeConfig {
   from: string;
 }
 
+/**
+ * Extracts the bare email address from a formatted RFC 5322 `From` header
+ * (e.g. `"MentorDesk <care@example.com>" -> "care@example.com"`).
+ */
+export function extractEmailAddress(headerValue: string): string {
+  const match = headerValue.match(/<([^<>@\s]+@[^<>@\s]+)>/);
+  return (match ? match[1] : headerValue).trim();
+}
+
+/**
+ * Normalizes runtime SMTP parameters across standard relays and Gmail App Passwords.
+ * Automatically forces implicit TLS on port 465 and strips whitespace from Gmail passwords.
+ */
 export function resolveSmtpOptions(input: {
   host: string;
   port: number;
@@ -41,50 +54,85 @@ export function resolveSmtpOptions(input: {
   };
 }
 
+/**
+ * Reports whether an external outbound mail transport (Resend API or SMTP relay) is configured.
+ */
 export function isEmailConfigured(): boolean {
   if (env.RESEND_API_KEY) return true;
   return Boolean(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS);
 }
 
+/**
+ * Dispatches a transactional password reset email containing a 15-minute single-use URL.
+ */
 export async function sendPasswordResetEmail(params: {
   to: string;
   fullName: string;
   resetUrl: string;
 }): Promise<void> {
   const { to, fullName, resetUrl } = params;
+  const safeName = fullName.replace(/[<>&"]/g, '').trim() || 'there';
   const subject = 'Reset your MentorDesk password';
 
   const text = [
-    `Hi ${fullName},`,
+    `Hi ${safeName},`,
     '',
-    'We received a request to reset your MentorDesk password.',
-    'Open the link below within 15 minutes to choose a new password:',
+    'We received a request to reset the password for your MentorDesk account.',
+    'Open the secure link below within 15 minutes to choose a new password:',
     resetUrl,
     '',
-    'If you did not request this change, you can safely ignore this email.',
+    'If you did not request this change, you can safely ignore this message.',
+    '',
+    '— MentorDesk Security',
   ].join('\n');
 
-  const html = `
-    <div style="font-family: system-ui, -apple-system, sans-serif; max-width: 520px; margin: 0 auto; color: #0f172a; padding: 24px;">
-      <h2 style="margin: 0 0 12px; font-size: 20px;">Reset your MentorDesk password</h2>
-      <p style="margin: 0 0 16px; color: #475569; line-height: 1.6;">
-        Hi ${fullName.replace(/[<>&"]/g, '')}, we received a request to reset the password for your MentorDesk account.
-      </p>
-      <p style="margin: 24px 0;">
-        <a href="${resetUrl}" style="display: inline-block; background: #0d9488; color: #ffffff; text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: 10px;">
-          Reset Password
-        </a>
-      </p>
-      <p style="margin: 0 0 8px; font-size: 13px; color: #64748b;">
-        This link expires in <strong>15 minutes</strong> and can only be used once.
-      </p>
-      <p style="margin: 0; font-size: 12px; color: #94a3b8; word-break: break-all;">
-        If the button does not work, copy and paste this URL: ${resetUrl}
-      </p>
-    </div>
-  `;
+  const html = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reset your MentorDesk password</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f8f9fa;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:32px;">
+            <tr>
+              <td>
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:#0d9488;margin-bottom:12px;">
+                  MentorDesk
+                </div>
+                <h1 style="margin:0 0 12px;font-size:20px;line-height:1.35;color:#0f172a;">
+                  Reset your password
+                </h1>
+                <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#475569;">
+                  Hi ${safeName}, we received a request to reset the password for your MentorDesk account.
+                </p>
+                <p style="margin:0 0 24px;">
+                  <a href="${resetUrl}" style="display:inline-block;background-color:#0d9488;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:10px;">
+                    Reset Password
+                  </a>
+                </p>
+                <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#64748b;">
+                  This link expires in <strong>15 minutes</strong> and can only be used once. If you did not request a reset, no further action is needed.
+                </p>
+                <hr style="border:none;border-top:1px solid #e2e8f0;margin:20px 0;" />
+                <p style="margin:0;font-size:12px;line-height:1.5;color:#94a3b8;word-break:break-all;">
+                  If the button above does not open, copy and paste this link into your browser:<br />
+                  <a href="${resetUrl}" style="color:#0d9488;text-decoration:underline;">${resetUrl}</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
 
   if (env.RESEND_API_KEY) {
+    const replyTo = extractEmailAddress(env.SMTP_FROM);
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -93,6 +141,7 @@ export async function sendPasswordResetEmail(params: {
       },
       body: JSON.stringify({
         from: env.SMTP_FROM,
+        reply_to: replyTo,
         to: [to],
         subject,
         html,
@@ -131,6 +180,7 @@ export async function sendPasswordResetEmail(params: {
 
     await transporter.sendMail({
       from: smtp.from,
+      replyTo: extractEmailAddress(smtp.from),
       to,
       subject,
       text,

@@ -1,82 +1,92 @@
-# API & Real-Time Event Reference
+# REST API & Socket.io Protocol Reference
 
-Base URL (local): `http://localhost:4000`
-
-Authenticated routes require `Authorization: Bearer <jwt>` (or `mentordesk_token` cookie).
+Authenticated endpoints accept either `Authorization: Bearer <jwt>` or the `HttpOnly` `mentordesk_token` cookie. All request bodies are schema-validated via Zod (`400 VALIDATION_ERROR` on invalid input, `429 RATE_LIMITED` when rate caps trigger).
 
 ---
 
 ## REST Endpoints
 
 ### Health
-| Method | Endpoint | Auth | Description |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | Verifies Express + PostgreSQL connectivity |
 
-### Authentication & Profile
-| Method | Endpoint | Auth | Body / Behavior |
+| Method | Path | Auth | Response |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | `200` `{ status: "ok", service, database: "connected", timestamp }` or `503` |
+
+### Authentication & Credentials (`/api/auth/*`)
+
+Protected by `authRateLimiter` (`20 requests / 15m` per IP). Passwords require `>= 8` characters with at least one ASCII letter and one digit.
+
+| Method | Path | Auth | Request / Response Summary |
 | --- | --- | --- | --- |
 | `POST` | `/api/auth/register` | Public | `{ email, password, fullName, role: "MENTOR" \| "STUDENT", headline?, skills? }` → `201 { token, user }` |
-| `POST` | `/api/auth/login` | Public | `{ email, password }` → `200 { token, user }` |
-| `POST` | `/api/auth/forgot-password` | Public | `{ email }` — generates 15m single-use SHA-256 reset token and sends email |
-| `POST` | `/api/auth/reset-password` | Public | `{ token, password }` — validates token and updates password hash |
-| `POST` | `/api/auth/change-password` | Required | `{ currentPassword, newPassword }` — updates password for signed-in Mentor or Student |
-| `POST` | `/api/auth/logout` | Public | Clears auth cookie |
-| `GET` | `/api/auth/me` | Required | Returns authenticated `{ user }` + profile |
-| `PUT` | `/api/auth/profile` | Required | Updates `{ fullName, headline, bio, skills, timezone, githubUrl }` |
+| `POST` | `/api/auth/login` | Public | `{ email, password }` → `200 { token, user }` (`401 INVALID_CREDENTIALS` on mismatch) |
+| `POST` | `/api/auth/forgot-password` | Public | `{ email }` → `200 { ok, message }` (issues 15m SHA-256 single-use token; `502 EMAIL_DELIVERY_FAILED` on transport error; `503 EMAIL_NOT_CONFIGURED` in production without mail config) |
+| `POST` | `/api/auth/reset-password` | Public | `{ token, password }` → `200 { ok, message }` (atomic password update + single-use token consumption) |
+| `POST` | `/api/auth/change-password` | Required | `{ currentPassword, newPassword }` → `200 { ok, message }` |
+| `POST` | `/api/auth/logout` | Public | Clears `mentordesk_token` cookie (`200 { ok: true }`) |
+| `GET` | `/api/auth/me` | Required | Returns `{ user }` with associated profile record |
+| `PUT` | `/api/auth/profile` | Required | Updates `{ fullName, headline, bio, skills, timezone, githubUrl }` → `200 { user }` |
 
-### Session Management
-| Method | Endpoint | Auth / Role | Description |
+### Session & Snapshot Management (`/api/sessions/*`)
+
+Session mutations enforce `sessionMutationLimiter` (`30 requests / 5m` per IP).
+
+| Method | Path | Auth / Role | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/sessions` | Required | Lists mentor's created or student's joined sessions (`?status=ACTIVE\|SCHEDULED\|ENDED\|EXPIRED`) |
-| `POST` | `/api/sessions` | `MENTOR` | Creates private 1-on-1 session (`{ title, topic?, language, durationMinutes, scheduledAt?, startImmediately? }`) |
-| `GET` | `/api/sessions/:idOrCode` | Required | Fetches session by UUID or invite code (students can preview open rooms before joining) |
-| `POST` | `/api/sessions/join` | Required | `{ inviteCode }` — enforces 1-on-1 room capacity (`403 SESSION_FULL` if claimed by another student) |
-| `POST` | `/api/sessions/:id/start` | `MENTOR` | Activates scheduled room and starts countdown timer |
-| `POST` | `/api/sessions/:id/extend` | `MENTOR` | `{ minutes }` (5–60) extends active `expiresAt` |
-| `POST` | `/api/sessions/:id/end` | `MENTOR` | Marks session `ENDED`, saves final snapshot, notifies room |
-| `DELETE` | `/api/sessions/:id` | `MENTOR` | Deletes a session owned by the mentor |
-| `GET` | `/api/sessions/:id/messages` | Member | Chronological chat history (`TEXT`, `CODE_SNIPPET`, `SYSTEM`) |
-| `GET` | `/api/sessions/:id/snapshots` | Member | Saved code snapshots newest-first |
-| `POST` | `/api/sessions/:id/snapshots` | Member | `{ label, language, code }` creates a named checkpoint |
-| `POST` | `/api/sessions/:id/snapshots/:snapshotId/restore` | Member | Restores snapshot into shared editor and broadcasts `code:sync` |
+| `GET` | `/api/sessions` | Member | Lists mentor's created or student's enrolled rooms (`?status=ACTIVE\|SCHEDULED\|ENDED\|EXPIRED`); auto-expires overdue rooms |
+| `POST` | `/api/sessions` | `MENTOR` | Creates 1-on-1 room (`{ title, topic?, language, durationMinutes, scheduledAt?, starterCode?, startImmediately? }`) with unique `md-xxxxxx` invite code |
+| `GET` | `/api/sessions/:idOrCode` | Authenticated | Fetches room by UUID or invite code; open unjoined invites omit `currentCode` until joined |
+| `POST` | `/api/sessions/join` | `STUDENT` / Owner | `{ inviteCode }` — binds one student (`403 SESSION_FULL` if already occupied by another student) |
+| `POST` | `/api/sessions/:id/start` | `MENTOR` (owner) | Activates a `SCHEDULED` session and computes `expiresAt` |
+| `POST` | `/api/sessions/:id/extend` | `MENTOR` (owner) | `{ minutes }` (`5`–`60`) extends active `expiresAt` and broadcasts `session:updated` |
+| `POST` | `/api/sessions/:id/end` | `MENTOR` (owner) | Transitions session to `ENDED`, writes final snapshot, notifies room (`session:ended`) |
+| `DELETE` | `/api/sessions/:id` | `MENTOR` (owner) | Deletes owned session record and cascades child messages/snapshots |
+| `GET` | `/api/sessions/:id/messages` | Member | Returns chronological `TEXT`, `CODE_SNIPPET`, and `SYSTEM` room messages |
+| `GET` | `/api/sessions/:id/snapshots` | Member | Returns saved `code_snapshots` newest-first |
+| `POST` | `/api/sessions/:id/snapshots` | Member | `{ label, language, code }` creates a named checkpoint (`201`) and emits `snapshot:created` |
+| `POST` | `/api/sessions/:id/snapshots/:snapshotId/restore` | Member | Restores snapshot code/language into active editor and broadcasts `code:sync` |
 
 ---
 
-## Socket.io Events
+## Socket.io Real-Time Protocol
 
-Handshake requires `auth: { token: "<jwt>" }`.
+Connections authenticate during handshake via `socket.handshake.auth.token` or `Authorization: Bearer <jwt>`. Payload ceiling is `256 KB`.
 
-### Client → Server
-- `session:join` `{ sessionId, audioEnabled?, videoEnabled? }`
-- `session:leave` `{ sessionId }`
-- `code:change` `{ sessionId, code, language?, version }`
-- `language:change` `{ sessionId, language }`
-- `cursor:change` `{ sessionId, position: { lineNumber, column }, selection? }`
-- `chat:send` `{ sessionId, content, type?: "TEXT" | "CODE_SNIPPET", language? }`
-- `chat:typing` `{ sessionId, isTyping }`
-- `webrtc:ready` `{ sessionId }`
-- `webrtc:offer` `{ sessionId, sdp }`
-- `webrtc:answer` `{ sessionId, sdp }`
-- `webrtc:ice-candidate` `{ sessionId, candidate }`
-- `webrtc:media-state` `{ sessionId, audioEnabled, videoEnabled }`
+### Client → Server Events
 
-### Server → Client
-- `session:state` `{ session, currentCode, language, participants, version }`
-- `session:updated` `{ session }`
-- `session:ended` `{ session }`
-- `session:timeout` `{ session }`
-- `room:presence` `{ participants }`
-- `peer:joined` `{ userId, role, fullName }`
-- `peer:left` `{ userId, role, fullName }`
-- `code:sync` `{ code, language, version, updatedBy }`
-- `language:sync` `{ language, updatedBy }`
-- `cursor:sync` `{ userId, fullName, role, position, selection }`
-- `chat:new` `{ message }`
-- `chat:typing` `{ userId, fullName, isTyping }`
-- `snapshot:created` `{ snapshot }`
-- `webrtc:peer-ready` `{ userId, role, fullName }`
-- `webrtc:offer` `{ fromUserId, fromRole, fromName, sdp }`
-- `webrtc:answer` `{ fromUserId, fromRole, fromName, sdp }`
-- `webrtc:ice-candidate` `{ fromUserId, candidate }`
-- `webrtc:media-state` `{ userId, audioEnabled, videoEnabled }`
+| Event | Payload | Rate Limit |
+| --- | --- | --- |
+| `session:join` | `{ sessionId, audioEnabled?, videoEnabled? }` | Verified against DB membership |
+| `session:leave` | `{ sessionId }` | Flushes debounced code write & updates presence |
+| `code:change` | `{ sessionId, code, language?, version }` | `50 events / 2s` (max `200,000` chars) |
+| `language:change` | `{ sessionId, language }` | `12 events / 5s` |
+| `cursor:change` | `{ sessionId, position, selection? }` | `40 events / 2s` |
+| `chat:send` | `{ sessionId, content, type?, language? }` | `25 events / 15s` (max `8,000` chars) |
+| `chat:typing` | `{ sessionId, isTyping }` | Room broadcast |
+| `webrtc:ready` | `{ sessionId }` | Signals peer readiness |
+| `webrtc:offer` | `{ sessionId, sdp }` | Relayed to room peer |
+| `webrtc:answer` | `{ sessionId, sdp }` | Relayed to room peer |
+| `webrtc:ice-candidate` | `{ sessionId, candidate }` | Relayed to room peer |
+| `webrtc:media-state` | `{ sessionId, audioEnabled, videoEnabled }` | Syncs mic/cam presence badges |
+
+### Server → Client Events
+
+| Event | Payload |
+| --- | --- |
+| `session:state` | `{ session, currentCode, language, participants, version }` |
+| `session:updated` | `{ session }` |
+| `session:ended` | `{ session }` |
+| `session:timeout` | `{ session }` |
+| `session:readonly` | `{ message }` |
+| `room:presence` | `{ participants }` |
+| `peer:joined` / `peer:left` | `{ userId, role, fullName }` |
+| `code:sync` | `{ code, language, version, updatedBy }` |
+| `language:sync` | `{ language, updatedBy }` |
+| `cursor:sync` | `{ userId, fullName, role, position, selection }` |
+| `chat:new` | `{ message }` |
+| `chat:typing` | `{ userId, fullName, isTyping }` |
+| `snapshot:created` | `{ snapshot }` |
+| `webrtc:peer-ready` | `{ userId, role, fullName }` |
+| `webrtc:offer` / `webrtc:answer` | `{ fromUserId, fromRole, fromName, sdp }` |
+| `webrtc:ice-candidate` | `{ fromUserId, candidate }` |
+| `webrtc:media-state` | `{ userId, audioEnabled, videoEnabled }` |

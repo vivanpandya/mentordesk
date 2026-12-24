@@ -26,6 +26,10 @@ interface VideoCallPaneProps {
   isEnded: boolean;
 }
 
+/**
+ * Parses STUN/TURN ICE server configuration from `NEXT_PUBLIC_ICE_SERVERS`
+ * with fallback to public Google STUN servers for standard peer discovery.
+ */
 function getIceServers(): RTCIceServer[] {
   const raw = process.env.NEXT_PUBLIC_ICE_SERVERS;
   if (raw) {
@@ -35,7 +39,7 @@ function getIceServers(): RTCIceServer[] {
         return parsed;
       }
     } catch {
-      // Fallback below
+      // Malformed ICE JSON falls back to default STUN configuration.
     }
   }
   return [
@@ -67,6 +71,7 @@ function ActiveVideoCall({
   const [expanded, setExpanded] = useState(false);
 
   const peer = participants.find((p) => p.userId !== currentUserId) ?? null;
+  // Deterministic Perfect Negotiation role: Mentor initiates (impolite), Student yields on offer glare (polite).
   const polite = currentUserRole === 'STUDENT';
 
   const closePeerConnection = useCallback(() => {
@@ -167,6 +172,12 @@ function ActiveVideoCall({
       return;
     }
 
+    // Release previously acquired hardware tracks before requesting updated capabilities.
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: true,
@@ -194,7 +205,7 @@ function ActiveVideoCall({
       } catch {
         setAudioEnabled(false);
         setVideoEnabled(false);
-        setDeviceNotice('Camera & mic unavailable or permission blocked (receive-only mode).');
+        setDeviceNotice('Mic/camera blocked — receive-only');
         emitMediaState(false, false);
       }
     }
@@ -434,14 +445,14 @@ function ActiveVideoCall({
           />
 
           {(!peer || !hasRemoteStream || !peer.videoEnabled) && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-slate-300">
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-3 pb-10 pr-6 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-slate-300">
                 <User className="h-5 w-5" />
               </div>
               <p className="mt-2 text-xs font-semibold text-slate-200">
                 {peer ? peer.fullName : 'Waiting for participant'}
               </p>
-              <p className="text-[11px] text-slate-400">
+              <p className="mt-0.5 max-w-[190px] text-[11px] leading-snug text-slate-400">
                 {peer
                   ? peer.videoEnabled
                     ? 'Connecting peer video...'
@@ -492,7 +503,10 @@ function ActiveVideoCall({
       </div>
 
       <div className="flex items-center justify-between gap-2 border-t border-slate-800/80 px-3 py-2 bg-[#161922]">
-        <span className="truncate text-[11px] text-slate-400">
+        <span
+          title={deviceNotice ?? undefined}
+          className="truncate text-[11px] text-slate-400"
+        >
           {deviceNotice || (audioEnabled || videoEnabled ? 'Media ready' : 'Controls ready')}
         </span>
         <div className="flex items-center gap-1.5 shrink-0">

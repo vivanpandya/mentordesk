@@ -4,12 +4,16 @@ import { PrismaClient, SessionStatus, UserRole, MessageType } from '@prisma/clie
 
 const prisma = new PrismaClient();
 
+/**
+ * Development fixture seed script.
+ * Execution is blocked when NODE_ENV === 'production' and requires an explicit
+ * `--demo` flag or `ALLOW_DEMO_SEED=true`.
+ */
 const allowDemoSeed =
   process.env.NODE_ENV !== 'production' &&
   (process.env.ALLOW_DEMO_SEED === 'true' || process.argv.includes('--demo'));
 
-const STARTER_TS_CODE = `// MentorDesk Live Session — Async Queue & Debounce Walkthrough
-// Try editing together in real time or running this in the JS/TS Sandbox!
+const STARTER_TS_CODE = `// Async Queue & Concurrency Sample
 
 type Task<T> = () => Promise<T>;
 

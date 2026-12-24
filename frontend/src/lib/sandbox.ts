@@ -13,6 +13,10 @@ export interface SandboxResult {
   error?: string;
 }
 
+/**
+ * Executes JavaScript or Sucrase-transpiled TypeScript inside an isolated Blob Web Worker
+ * with a strict 3.5-second timeout guard against infinite loops.
+ */
 export function runJsTsInSandbox(
   code: string,
   language: string,
@@ -26,7 +30,7 @@ export function runJsTsInSandbox(
     if (language === 'typescript') {
       try {
         executableCode = transform(code, { transforms: ['typescript'] }).code;
-        // Strip ES export keywords so pasted/module snippets run cleanly inside worker
+        // Strip top-level ES export keywords so pasted module code evaluates within AsyncFunction scope.
         executableCode = executableCode.replace(/^\s*export\s+(?=(class|function|const|let|var|async|interface|type)\b)/gm, '');
       } catch (err) {
         const message = err instanceof Error ? err.message : 'TypeScript transpile error';
@@ -66,7 +70,7 @@ export function runJsTsInSandbox(
           if (result !== undefined) {
             emit('info', ['↳ Return value:', result]);
           }
-          // Allow short async timers (e.g. demo batches) to settle cleanly
+          // Flush short-lived async microtasks and timers before completing execution.
           setTimeout(() => {
             self.postMessage({ type: 'done' });
           }, 450);

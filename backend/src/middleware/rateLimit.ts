@@ -3,6 +3,7 @@ import { env } from '../config/env';
 
 const skipInTests = () => env.NODE_ENV === 'test';
 
+/** Rate limiter protecting credential authentication and password-reset endpoints. */
 export const authRateLimiter = rateLimit({
   windowMs: env.RATE_LIMIT_WINDOW_MS,
   limit: env.RATE_LIMIT_MAX_AUTH,

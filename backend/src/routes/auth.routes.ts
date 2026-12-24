@@ -249,8 +249,10 @@ router.post('/forgot-password', authRateLimiter, async (req: Request, res: Respo
       return;
     }
 
-    // Local development / test mode without SMTP configured
-    console.log(`[MentorDesk Dev Password Reset] ${user.email} -> ${resetUrl}`);
+    /**
+     * Non-production fallback when external SMTP/Resend transport is disabled;
+     * raw reset tokens are never persisted in plaintext or emitted to server logs.
+     */
     res.json({
       ...genericResponse,
       ...(env.NODE_ENV !== 'production' ? { devResetUrl: resetUrl } : {}),

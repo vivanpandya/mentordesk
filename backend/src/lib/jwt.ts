@@ -9,6 +9,7 @@ export interface AuthTokenPayload {
   fullName: string;
 }
 
+/** Signs a short-claim session token shared between REST routes and Socket.io handshakes. */
 export function signAuthToken(payload: AuthTokenPayload): string {
   const options: SignOptions = {
     expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
@@ -16,6 +17,7 @@ export function signAuthToken(payload: AuthTokenPayload): string {
   return jwt.sign(payload, env.JWT_SECRET, options);
 }
 
+/** Verifies token signature and ensures required subject and role claims exist. */
 export function verifyAuthToken(token: string): AuthTokenPayload {
   const decoded = jwt.verify(token, env.JWT_SECRET);
   if (typeof decoded === 'string' || !decoded.sub || !decoded.role) {

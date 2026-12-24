@@ -11,6 +11,10 @@ import sessionRoutes from './routes/session.routes';
 import { apiRateLimiter } from './middleware/rateLimit';
 import { AppError, errorHandler, notFoundHandler } from './middleware/error';
 
+/**
+ * Constructs the Express application with Helmet security headers, strict CORS
+ * origin validation, payload size bounds, cookie parsing, and API rate limiting.
+ */
 export function createApp() {
   const app = express();
 
