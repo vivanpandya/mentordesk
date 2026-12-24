@@ -70,13 +70,13 @@ mentordesk/
 
 ### 1. Start PostgreSQL
 
-If using Docker (recommended):
+If using Docker (recommended — binds to `127.0.0.1:5433` so it will not clash with any existing Postgres on `5432`):
 
 ```bash
 docker compose up -d
 ```
 
-Or ensure a local PostgreSQL 15+ database is running matching `backend/.env`.
+Or ensure a local PostgreSQL 15+ database is running and update `DATABASE_URL` in `backend/.env`.
 
 ### 2. Install Dependencies, Create Env Files & Initialize Database
 
