@@ -41,8 +41,8 @@ Blueprint specification defined in [`render.yaml`](../render.yaml):
 | --- | --- |
 | Root Directory | `backend` |
 | Runtime | Node.js 22+ |
-| Build Command | `npm install && npx prisma generate && npm run build` |
-| Start Command | `npx prisma db push && npm start` |
+| Build Command | `npm install --include=dev && npm run db:generate && npm run build` |
+| Start Command | `npm run db:push && npm start` |
 | Health Check Path | `/api/health` → `200 {"status":"ok","database":"connected"}` |
 
 #### Backend Environment Matrix
