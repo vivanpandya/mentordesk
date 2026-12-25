@@ -1,13 +1,13 @@
 import http from 'http';
+import { createApp } from './app';
 import { env } from './config/env';
 import { prisma } from './lib/prisma';
-import { createApp } from './app';
 import { createRealtimeServer } from './socket';
-import { startSessionTimeoutWorker } from './services/sessionTimeout';
+import { startSessionTimeoutWorker } from './workers/sessionTimeout.worker';
 
 /**
  * Connects PostgreSQL, initializes HTTP and Socket.io transports, starts the
- * session timeout monitor, and registers graceful SIGINT/SIGTERM shutdown hooks.
+ * background session expiration worker, and registers SIGINT/SIGTERM hooks.
  */
 async function bootstrap() {
   await prisma.$connect();
@@ -17,7 +17,7 @@ async function bootstrap() {
   const io = createRealtimeServer(httpServer);
   app.set('io', io);
 
-  const timeoutWorker = startSessionTimeoutWorker(io);
+  const stopTimeoutWorker = startSessionTimeoutWorker(io);
 
   httpServer.listen(env.PORT, () => {
     console.log(`MentorDesk backend listening on http://localhost:${env.PORT}`);
@@ -25,7 +25,7 @@ async function bootstrap() {
 
   const shutdown = async () => {
     console.log('Shutting down MentorDesk backend...');
-    clearInterval(timeoutWorker);
+    stopTimeoutWorker();
     io.close();
     httpServer.close(async () => {
       await prisma.$disconnect();

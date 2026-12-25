@@ -19,7 +19,7 @@ export function isOriginAllowed(origin?: string): boolean {
     if (allowed.includes('*')) {
       const escaped = allowed
         .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-        .replace(/\\\*/g, '[a-zA-Z0-9.-]+');
+        .replace(/\*/g, '[a-zA-Z0-9.-]+');
       return new RegExp(`^${escaped}$`).test(cleanOrigin);
     }
     return allowed === cleanOrigin;

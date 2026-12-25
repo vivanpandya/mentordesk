@@ -62,7 +62,7 @@ Blueprint specification defined in [`render.yaml`](../render.yaml):
 
 #### Outbound Email Transport Profiles
 
-The mailer in [`backend/src/lib/mailer.ts`](../backend/src/lib/mailer.ts) prioritizes `RESEND_API_KEY` if present, otherwise initializes Nodemailer SMTP with `10s` connection/greeting and `15s` socket timeouts:
+The mailer in [`backend/src/services/mailer.service.ts`](../backend/src/services/mailer.service.ts) prioritizes `RESEND_API_KEY` if present, otherwise initializes Nodemailer SMTP with `10s` connection/greeting and `15s` socket timeouts:
 
 | Profile | Environment Variables | Network Compatibility Notes |
 | --- | --- | --- |

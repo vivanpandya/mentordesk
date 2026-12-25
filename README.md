@@ -278,7 +278,7 @@ xychart-beta
 | **Frontend** | Next.js 16.5 (App Router, Turbopack), React 19, TypeScript 5, Tailwind CSS v4, `@monaco-editor/react`, Framer Motion, Lucide React, Sucrase |
 | **Backend** | Node.js 22+, Express 4, TypeScript 5, Socket.io 4, Zod, `bcryptjs`, `jsonwebtoken`, Helmet, `express-rate-limit`, Nodemailer |
 | **Database** | PostgreSQL 16 + Prisma ORM v6 |
-| **Testing & Tooling** | Vitest, Supertest, `socket.io-client`, ESLint 9 (`eslint-config-next`), Docker Compose |
+| **Testing & Tooling** | Vitest, Supertest, React Testing Library, `socket.io-client`, ESLint (`eslint-config-next`), Docker Compose |
 
 ---
 
@@ -291,31 +291,41 @@ mentordesk/
 │   │   ├── schema.prisma           # PostgreSQL models and composite indexes
 │   │   └── seed.ts                 # Guarded development fixture seed (--demo)
 │   ├── src/
+│   │   ├── auth/                   # Auth & SHA-256 password reset services
 │   │   ├── config/env.ts           # Zod-validated environment schema & origin helpers
-│   │   ├── lib/
-│   │   │   ├── cors.ts             # Production CORS & wildcard subdomain matcher
-│   │   │   ├── jwt.ts              # JWT signing & claim verification
-│   │   │   ├── mailer.ts           # Resend HTTPS + Nodemailer SMTP (Gmail / 2525 relays)
-│   │   │   ├── prisma.ts           # Singleton Prisma client
-│   │   │   └── templates.ts        # Starter snippets across 8 supported languages
-│   │   ├── middleware/             # Auth guard, role checks, rate limiters, error handler
-│   │   ├── routes/                 # /api/health, /api/auth/*, /api/sessions/*
-│   │   ├── services/               # Periodic session expiration sweep worker
-│   │   ├── socket/                 # Socket.io JWT middleware, code/cursor sync, chat, WebRTC relay
-│   │   ├── app.ts                  # Express application factory
+│   │   ├── controllers/            # Thin HTTP request/response handlers
+│   │   ├── lib/                    # Prisma client, JWT, CORS policy, templates, Zod schemas
+│   │   ├── middlewares/            # Auth guards, RBAC, rate limiters, CORS & error handler
+│   │   ├── routes/                 # Declarative /api/health, /api/auth/*, /api/sessions/*
+│   │   ├── services/               # Transactional mailer, session & snapshot business logic
+│   │   ├── socket/                 # JWT handshake, room sync, presence store, WebRTC relay
+│   │   ├── types/                  # Backend & Express TypeScript contracts
+│   │   ├── workers/                # Session timeout background expiration sweep
+│   │   ├── app.ts                  # Express application pipeline
 │   │   └── server.ts               # HTTP + Socket.io bootstrap and graceful shutdown
-│   └── tests/api.test.ts           # End-to-end REST, Socket.io, reset & mailer test suite
+│   └── tests/
+│       ├── unit/                   # Pure logic specs (JWT, CORS, SMTP, validators, templates, helpers)
+│       └── integration/            # End-to-end PostgreSQL REST API & Socket.io signaling suites
 ├── frontend/                       # Next.js App Router client
 │   ├── src/
-│   │   ├── app/                    # /, /login, /register, /forgot-password, /reset-password, /dashboard, /profile, /join/[inviteCode], /session/[id]
-│   │   ├── components/             # AuthProvider, Navbar, ToastProvider, CreateSessionModal, motion/*, studio/*
-│   │   └── lib/                    # Typed REST API wrapper, Socket.io client, Web Worker sandbox
+│   │   ├── app/                    # Thin Next.js App Router entries (/, /login, /register, /forgot-password, /reset-password, /dashboard, /profile, /join/[inviteCode], /session/[id])
+│   │   ├── auth/                   # Password policy evaluator & safe redirect route guards
+│   │   ├── components/ui/          # Reusable UI primitives (Navbar, AvatarBadge, StatusBadge, PasswordStrengthMeter)
+│   │   ├── features/               # Feature modules (landing, auth, sessions, studio + useWebRtcCall)
+│   │   ├── lib/                    # Modular REST client (api/*), Socket.io helper, ICE parser, sandbox runner
+│   │   ├── store/                  # Context stores & hooks (auth.store, toast.store, studio.store)
+│   │   ├── types/                  # Frontend TypeScript contracts
+│   │   └── workers/                # Isolated Blob Web Worker script builder & timeout constant
+│   ├── tests/
+│   │   ├── unit/                   # Utility, password strength, ICE config, sandbox & API client specs
+│   │   └── integration/            # React component interaction specs across auth, modal & studio
 │   └── vercel.json                 # Vercel edge headers and WebRTC media permissions
 ├── docs/
 │   ├── ARCHITECTURE.md             # System architecture & signaling sequence diagrams
 │   ├── ER_DIAGRAM.md               # Database entity-relationship schema & indexes
 │   ├── API_REFERENCE.md            # REST endpoints & Socket.io protocol reference
 │   └── DEPLOYMENT.md               # Vercel, Render, PostgreSQL & email transport specifications
+├── tests/README.md                 # Unified unit & integration test index
 ├── docker-compose.yml              # PostgreSQL 16 service mapped to 127.0.0.1:15432
 ├── render.yaml                     # Render web service + managed PostgreSQL blueprint
 └── package.json                    # Monorepo workspace orchestration scripts
@@ -364,7 +374,9 @@ mentordesk/
 | `npm run db:setup` | Backend | Generates Prisma Client and pushes PostgreSQL schema |
 | `npm run dev` | Monorepo | Launches concurrent backend API (`4000`) and frontend web (`3000`) servers |
 | `npm run build` | Monorepo | Compiles backend TypeScript (`dist/`) and Next.js production build |
-| `npm test` | Monorepo | Runs Vitest REST + Socket.io suite (`7` specs) and frontend ESLint |
+| `npm run test:unit` | Monorepo | Runs backend and frontend unit test suites |
+| `npm run test:integration` | Monorepo | Runs backend PostgreSQL/Socket.io and frontend React integration suites |
+| `npm test` | Monorepo | Runs all unit suites, all integration suites, and Next.js ESLint |
 
 ---
 

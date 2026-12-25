@@ -1,7 +1,7 @@
 'use client';
 
 import { use } from 'react';
-import { StudioWorkspace } from '@/components/studio/StudioWorkspace';
+import { StudioWorkspace } from '@/features/studio/StudioWorkspace';
 
 export default function SessionStudioPage({
   params,

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
-import { AuthProvider } from '@/components/AuthProvider';
-import { ToastProvider } from '@/components/ToastProvider';
+import { JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { AuthProvider } from '@/store/auth.store';
+import { ToastProvider } from '@/store/toast.store';
 import './globals.css';
 
 const plusJakarta = Plus_Jakarta_Sans({

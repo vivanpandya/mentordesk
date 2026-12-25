@@ -1,16 +1,24 @@
 import { transform } from 'sucrase';
+import { SandboxLogEntry, SandboxResult } from '@/types';
+import { buildSandboxWorkerSource, SANDBOX_TIMEOUT_MS } from '@/workers/sandbox.worker';
 
-export interface SandboxLogEntry {
-  level: 'log' | 'warn' | 'error' | 'info';
-  text: string;
-  timestamp: number;
-}
+export type { SandboxLogEntry, SandboxResult } from '@/types';
 
-export interface SandboxResult {
-  logs: SandboxLogEntry[];
-  durationMs: number;
-  timedOut: boolean;
-  error?: string;
+/**
+ * Compiles TypeScript via Sucrase (or keeps JavaScript directly), strips top-level exports,
+ * and returns executable code ready for `AsyncFunction` evaluation inside the sandbox worker.
+ */
+export function prepareExecutableCode(code: string, language: string): string {
+  if (language !== 'typescript') {
+    return code;
+  }
+
+  const transpiled = transform(code, { transforms: ['typescript'] }).code;
+  // Strip top-level ES export keywords so pasted module code evaluates within AsyncFunction scope.
+  return transpiled.replace(
+    /^\s*export\s+(?=(class|function|const|let|var|async|interface|type)\b)/gm,
+    ''
+  );
 }
 
 /**
@@ -26,64 +34,21 @@ export function runJsTsInSandbox(
     const start = performance.now();
     const logs: SandboxLogEntry[] = [];
 
-    let executableCode = code;
-    if (language === 'typescript') {
-      try {
-        executableCode = transform(code, { transforms: ['typescript'] }).code;
-        // Strip top-level ES export keywords so pasted module code evaluates within AsyncFunction scope.
-        executableCode = executableCode.replace(/^\s*export\s+(?=(class|function|const|let|var|async|interface|type)\b)/gm, '');
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'TypeScript transpile error';
-        resolve({
-          logs: [{ level: 'error', text: message, timestamp: Date.now() }],
-          durationMs: Math.round(performance.now() - start),
-          timedOut: false,
-          error: message,
-        });
-        return;
-      }
+    let executableCode: string;
+    try {
+      executableCode = prepareExecutableCode(code, language);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'TypeScript transpile error';
+      resolve({
+        logs: [{ level: 'error', text: message, timestamp: Date.now() }],
+        durationMs: Math.round(performance.now() - start),
+        timedOut: false,
+        error: message,
+      });
+      return;
     }
 
-    const workerSource = `
-      const formatArg = (val) => {
-        if (typeof val === 'string') return val;
-        if (val instanceof Error) return val.stack || val.message;
-        try { return JSON.stringify(val); } catch { return String(val); }
-      };
-      const emit = (level, args) => {
-        self.postMessage({
-          type: 'log',
-          entry: { level, text: args.map(formatArg).join(' '), timestamp: Date.now() }
-        });
-      };
-      const console = {
-        log: (...args) => emit('log', args),
-        info: (...args) => emit('info', args),
-        warn: (...args) => emit('warn', args),
-        error: (...args) => emit('error', args),
-      };
-      self.onmessage = async (event) => {
-        try {
-          const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
-          const fn = new AsyncFunction('console', event.data.code);
-          const result = await fn(console);
-          if (result !== undefined) {
-            emit('info', ['↳ Return value:', result]);
-          }
-          // Flush short-lived async microtasks and timers before completing execution.
-          setTimeout(() => {
-            self.postMessage({ type: 'done' });
-          }, 450);
-        } catch (err) {
-          self.postMessage({
-            type: 'error',
-            message: err && err.message ? err.message : String(err)
-          });
-        }
-      };
-    `;
-
-    const blob = new Blob([workerSource], { type: 'application/javascript' });
+    const blob = new Blob([buildSandboxWorkerSource()], { type: 'application/javascript' });
     const blobUrl = URL.createObjectURL(blob);
     const worker = new Worker(blobUrl);
 
@@ -110,7 +75,7 @@ export function runJsTsInSandbox(
         timedOut: true,
         error: timeoutEntry.text,
       });
-    }, 3500);
+    }, SANDBOX_TIMEOUT_MS);
 
     worker.onmessage = (event) => {
       const payload = event.data;
